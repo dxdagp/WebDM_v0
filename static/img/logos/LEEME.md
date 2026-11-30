@@ -5,6 +5,8 @@ Copia aquí las imágenes con estos nombres exactos:
 - `logo1.png`
 - `logo2.png`
 - `logo3.png`
+- `logo4.png`
+- `logo5.png`
 
 Se muestran en ese orden, de izquierda a derecha, con alto máximo de 48 px
 (el ancho se ajusta solo). Mientras falte un archivo aparece un recuadro
