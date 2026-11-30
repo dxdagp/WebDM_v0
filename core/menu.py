@@ -29,6 +29,8 @@ OPCIONES = [
     ("Consulta", "Catálogo de servicios", "catalogo_sap:servicios", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN"}),
     ("Administración", "Usuarios, roles y catálogos", "admin:index", {"ADMIN"}),
     ("Administración", "Importar catálogo SAP", "catalogo_sap:importar", {"ADMIN", "DM"}),
+    # Información general de los respaldos nocturnos (fase 5, Dave 30-nov-2026).
+    ("Administración", "Respaldos", "respaldos", {"ADMIN"}),
 ]
 
 

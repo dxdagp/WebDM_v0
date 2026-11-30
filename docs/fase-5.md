@@ -82,7 +82,8 @@ git fetch origin
 git checkout claude/project-thread-sl8nk3
 git pull
 pip install -r requirements.txt   # no instala nada nuevo en Windows
-python manage.py test             # 230 pruebas
+python manage.py migrate          # tabla nueva de la pantalla Respaldos
+python manage.py test             # 239 pruebas
 python manage.py runserver
 ```
 
@@ -299,7 +300,7 @@ sudo crontab -u webdm -l
 
 # Pruébalas ya, sin esperar a la noche
 sudo -u webdm /srv/webdm/scripts/respaldo.sh
-ls -lh /var/backups/webdm
+ls -lh /var/backups/webdm               # y en el portal: Administración → Respaldos
 sudo -u webdm /srv/webdm/scripts/vencimientos.sh
 tail /srv/webdm/logs/vencimientos.log
 ```
@@ -309,7 +310,24 @@ tail /srv/webdm/logs/vencimientos.log
 
 **Importante:** un respaldo en el mismo disco no sirve si el disco falla. Copia `/var/backups/webdm` a otra máquina o carpeta de red con regularidad (por ejemplo, con `rsync` o WinSCP desde Windows).
 
-### 10.1 Rotación de bitácoras
+### 10.1 Pantalla Respaldos (solo ADMIN)
+
+Aprobada por Dave el 30-nov-2026: guarda solo la información general de cada respaldo.
+
+- Menú **Administración → Respaldos** (`/respaldos/`): los últimos 30, con fecha y hora, resultado (OK / Error), tamaño de la base, tamaño de las imágenes, duración y el motivo si falló.
+- En la página de inicio, ADMIN ve un aviso rojo si el último respaldo falló o tiene más de 26 horas (24 h + 2 de holgura).
+- Cómo llega el dato: al terminar, `respaldo.sh` corre `manage.py registrar_respaldo`, que hace un solo `INSERT INTO core_registrorespaldo (...)`. Si falló, manda como motivo los últimos 5 renglones de esa corrida en `logs/respaldo.log`.
+- Si lo que falla es la propia base de datos, no se puede registrar nada en ella. Por eso existe el aviso de 26 horas: al día siguiente ADMIN ve que falta el respaldo.
+- Código: `core/models.py` (modelo `RegistroRespaldo`), `core/management/commands/registrar_respaldo.py`, `core/respaldos.py` (regla del aviso), `core/views.py` y `core/templates/core/respaldos.html`. Migración nueva: `core/migrations/0001_initial.py` (la aplica `migrate`).
+
+Para verla en tu Windows sin esperar a la noche (el script es de Linux, así que registra uno a mano):
+
+```powershell
+python manage.py migrate
+python manage.py registrar_respaldo --inicio 1796106600 --resultado ERROR --motivo "prueba: disco lleno"
+```
+
+### 10.2 Rotación de bitácoras
 
 ```bash
 sudo cp /srv/webdm/deploy/logrotate-webdm /etc/logrotate.d/webdm
@@ -408,7 +426,7 @@ sudo systemctl start webdm
 
 En un Ubuntu con PostgreSQL, Nginx y Gunicorn reales, usando estos mismos archivos:
 
-- Las 230 pruebas pasan con la configuración nueva.
+- Las 239 pruebas pasan con la configuración nueva (9 nuevas de la pantalla Respaldos).
 - Gunicorn arranca con `deploy/gunicorn.conf.py`; `/login/` responde 200 a través de Nginx y los estáticos (`/static/css/webdm.css`) también.
 - Un nombre de servidor no permitido responde 400 y queda registrado en `logs/webdm.log`.
 - `nginx -t` acepta `deploy/nginx-webdm.conf`.

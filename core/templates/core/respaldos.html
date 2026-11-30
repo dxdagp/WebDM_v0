@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block titulo %}Respaldos · WebDM{% endblock %}
+{% block contenido %}
+<h1 class="h4 fw-bold mb-1">Respaldos</h1>
+<p class="text-secondary">Respaldo automático de la base de datos y las imágenes, cada noche a las 00:30. Se muestran los últimos 30. Los archivos están en el servidor, en /var/backups/webdm (14 días).</p>
+{% include "core/_alerta_respaldo.html" %}
+{% if registros %}
+<div class="wd-tabla-caja">
+  <table class="table table-sm mb-0 align-middle">
+    <thead><tr><th>Fecha y hora</th><th>Resultado</th><th class="text-end">Base de datos</th><th class="text-end">Imágenes</th><th class="text-end">Duración</th><th>Motivo</th></tr></thead>
+    <tbody>
+    {% for r in registros %}
+      <tr>
+        <td class="text-nowrap">{{ r.inicio|date:"d/m/Y H:i" }}</td>
+        <td>{% if r.resultado == "OK" %}<span class="badge text-bg-success">OK</span>{% else %}<span class="badge text-bg-danger">Error</span>{% endif %}</td>
+        <td class="text-end text-nowrap">{% if r.tamano_base is not None %}{{ r.tamano_base|filesizeformat }}{% else %}—{% endif %}</td>
+        <td class="text-end text-nowrap">{% if r.tamano_imagenes is not None %}{{ r.tamano_imagenes|filesizeformat }}{% else %}—{% endif %}</td>
+        <td class="text-end text-nowrap">{{ r.duracion }} s</td>
+        <td class="wd-libre small">{{ r.motivo|default:"" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p>Todavía no hay respaldos registrados.</p>
+{% endif %}
+{% endblock %}

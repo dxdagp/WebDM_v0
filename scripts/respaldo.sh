@@ -3,7 +3,8 @@
 # Guarda dos archivos por día en /var/backups/webdm:
 #   webdm-AAAAMMDD-HHMM.dump    la base de datos (pg_dump, formato "custom", se restaura con pg_restore)
 #   media-AAAAMMDD-HHMM.tar.gz  las imágenes de las partidas (carpeta media)
-# y borra los que tengan más de DIAS días.
+# y borra los que tengan más de DIAS días. Al final registra la información general
+# (fecha, OK/ERROR, tamaños, duración, motivo) en la base: pantalla Respaldos de ADMIN.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -21,14 +22,32 @@ MEDIA=$(leer_env DJANGO_MEDIA_ROOT); MEDIA=${MEDIA:-media}
 # pg_dump toma la contraseña de la variable PGPASSWORD (así no la pide en pantalla).
 PGPASSWORD=$(leer_env DB_PASSWORD); export PGPASSWORD
 
-mkdir -p "$DESTINO" logs
+mkdir -p logs
 FECHA=$(date +%Y%m%d-%H%M)
+INICIO=$(date +%s)
 LOG=logs/respaldo.log
 echo "==== $(date) respaldo $FECHA" >> "$LOG"
+LINEA=$(wc -l < "$LOG")  # dónde empieza esta corrida en la bitácora
 # Todo lo que escriban los comandos (incluidos los mensajes de error) va también a la bitácora.
 exec >> "$LOG" 2>&1
-# Al salir: si algo falló (set -e detiene el script), deja un renglón ERROR claro.
-trap 'c=$?; if [ $c -ne 0 ]; then echo "ERROR respaldo $FECHA (código $c): revisa los mensajes de arriba"; fi' EXIT
+
+# Guarda la información general en la base (manage.py registrar_respaldo). Si la base
+# misma no responde, no se puede registrar: el aviso de "más de 26 horas" lo hará notar.
+registrar() { .venv/bin/python manage.py registrar_respaldo --inicio "$INICIO" "$@" || true; }
+
+# Al salir: si algo falló (set -e detiene el script), deja un renglón ERROR claro
+# y registra el error con los últimos renglones de la bitácora como motivo.
+al_salir() {
+    c=$?
+    if [ $c -ne 0 ]; then
+        MOTIVO=$(tail -n +"$((LINEA + 1))" "$LOG" | tail -n 5)  # solo renglones de esta corrida
+        echo "ERROR respaldo $FECHA (código $c): revisa los mensajes de arriba"
+        registrar --resultado ERROR --motivo "$MOTIVO"
+    fi
+}
+trap al_salir EXIT
+
+mkdir -p "$DESTINO"
 
 # 1) Base de datos. -Fc = formato custom: comprimido y permite restaurar tablas sueltas.
 pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -Fc -f "$DESTINO/webdm-$FECHA.dump" "$DB_NAME"
@@ -43,3 +62,4 @@ find "$DESTINO" -maxdepth 1 \( -name 'webdm-*.dump' -o -name 'media-*.tar.gz' \)
 
 ls -lh "$DESTINO"/*"$FECHA"*
 echo "OK respaldo $FECHA"
+registrar --resultado OK --base "$DESTINO/webdm-$FECHA.dump" --imagenes "$DESTINO/media-$FECHA.tar.gz"

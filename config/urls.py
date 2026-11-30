@@ -4,11 +4,12 @@ from django.contrib import admin
 from django.contrib.auth import views as auth_views
 from django.urls import include, path
 
-from core.views import inicio
+from core.views import inicio, respaldos
 from usuarios.views import CambiarPassword
 
 urlpatterns = [
     path("", inicio, name="inicio"),
+    path("respaldos/", respaldos, name="respaldos"),
     path("solicitudes/", include("solicitudes.urls")),
     path("catalogo-sap/", include("catalogo_sap.urls")),
     # Vistas de inicio y cierre de sesión que ya trae Django.
