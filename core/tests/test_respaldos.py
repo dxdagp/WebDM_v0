@@ -31,6 +31,17 @@ class ComandoTests(TestCase):
         self.assertEqual((r.resultado, r.tamano_base, r.tamano_imagenes), ("OK", 1500, None))
         self.assertGreaterEqual(r.duracion, 4)
 
+    def test_imagenes_es_carpeta_suma_todo_lo_de_adentro(self):
+        # La copia de imágenes es incremental: una carpeta con subcarpetas imagenes/AAAA/MM/.
+        with tempfile.TemporaryDirectory() as d:
+            sub = Path(d, "imagenes", "2026", "11")
+            sub.mkdir(parents=True)
+            Path(sub, "a.webp").write_bytes(b"x" * 300)
+            Path(sub, "b.webp").write_bytes(b"x" * 700)
+            call_command("registrar_respaldo", "--inicio", str(int(time.time())), "--resultado", "OK",
+                         "--imagenes", d, stdout=open("/dev/null", "w"))
+        self.assertEqual(RegistroRespaldo.objects.get().tamano_imagenes, 1000)
+
     def test_registra_error_con_motivo(self):
         call_command("registrar_respaldo", "--inicio", str(int(time.time())), "--resultado", "ERROR",
                      "--motivo", "pg_dump: error: password authentication failed", stdout=open("/dev/null", "w"))

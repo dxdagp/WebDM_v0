@@ -4,7 +4,7 @@ Lo llama scripts/respaldo.sh al terminar, haya salido bien o mal:
 
     python manage.py registrar_respaldo --inicio 1796106600 --resultado OK \
         --base /var/backups/webdm/webdm-20261201-0030.dump \
-        --imagenes /var/backups/webdm/media-20261201-0030.tar.gz
+        --imagenes /var/backups/webdm/media
 
     python manage.py registrar_respaldo --inicio 1796106600 --resultado ERROR --motivo "pg_dump: error: ..."
 
@@ -23,8 +23,14 @@ from core.models import RegistroRespaldo
 
 
 def tamano(ruta):
-    """Bytes del archivo, o None si no se pasó o no existe."""
-    return os.path.getsize(ruta) if ruta and os.path.isfile(ruta) else None
+    """Bytes del archivo, o de todo lo que hay dentro si es carpeta (la copia incremental
+    de las imágenes). None si no se pasó o no existe."""
+    if ruta and os.path.isfile(ruta):
+        return os.path.getsize(ruta)
+    if ruta and os.path.isdir(ruta):
+        # os.walk recorre la carpeta y sus subcarpetas (imagenes/2026/11/...).
+        return sum(os.path.getsize(os.path.join(raiz, f)) for raiz, _, archivos in os.walk(ruta) for f in archivos)
+    return None
 
 
 class Command(BaseCommand):
@@ -34,7 +40,7 @@ class Command(BaseCommand):
         parser.add_argument("--inicio", type=int, required=True, help="Hora de inicio en segundos Unix (date +%%s).")
         parser.add_argument("--resultado", choices=["OK", "ERROR"], required=True)
         parser.add_argument("--base", default="", help="Ruta del .dump de la base.")
-        parser.add_argument("--imagenes", default="", help="Ruta del .tar.gz de las imágenes.")
+        parser.add_argument("--imagenes", default="", help="Carpeta de la copia de las imágenes.")
         parser.add_argument("--motivo", default="", help="Texto del error cuando falla.")
 
     def handle(self, *args, **o):

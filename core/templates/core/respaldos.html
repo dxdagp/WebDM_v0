@@ -2,7 +2,7 @@
 {% block titulo %}Respaldos · WebDM{% endblock %}
 {% block contenido %}
 <h1 class="h4 fw-bold mb-1">Respaldos</h1>
-<p class="text-secondary">Respaldo automático de la base de datos y las imágenes, cada noche a las 00:30. Se muestran los últimos 30. Los archivos están en el servidor, en /var/backups/webdm (14 días).</p>
+<p class="text-secondary">Respaldo automático de la base de datos y las imágenes, cada noche a las 00:30. Se muestran los últimos 30. Los archivos están en el servidor, en /var/backups/webdm: la base de cada día (14 días) y una copia incremental de las imágenes.</p>
 {% include "core/_alerta_respaldo.html" %}
 {% if registros %}
 <div class="wd-tabla-caja">

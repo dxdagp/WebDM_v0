@@ -45,6 +45,7 @@ Por qué tres programas y no solo `runserver`:
 | `config/settings.py` | Bitácora de errores `logs/webdm.log` y opciones de HTTPS que se activan desde el `.env`. |
 | `.env.example` | Variables nuevas para el servidor (comentadas). |
 | `requirements.txt` | `gunicorn` (solo se instala en Linux; en Windows pip lo salta). |
+| `static/vendor/bootstrap-5.3.3/` y `templates/base.html` | Bootstrap ya viene dentro del portal, no de internet (cdn.jsdelivr.net): funciona aunque las PCs no tengan salida a internet. |
 | `deploy/gunicorn.conf.py` | Configuración de Gunicorn. |
 | `deploy/webdm.service` | Servicio de systemd. |
 | `deploy/nginx-webdm.conf` | Sitio de Nginx. |
@@ -83,7 +84,7 @@ git checkout claude/project-thread-sl8nk3
 git pull
 pip install -r requirements.txt   # no instala nada nuevo en Windows
 python manage.py migrate          # tabla nueva de la pantalla Respaldos
-python manage.py test             # 239 pruebas
+python manage.py test             # 240 pruebas
 python manage.py runserver
 ```
 
@@ -98,8 +99,8 @@ sudo apt update && sudo apt upgrade -y
 # Hora de México: cron y las fechas de los respaldos usan la hora del servidor.
 sudo timedatectl set-timezone America/Mexico_City
 timedatectl                      # debe decir America/Mexico_City
-# Python, git y Nginx
-sudo apt install -y python3-venv python3-pip git nginx
+# Python, git, Nginx y rsync (copia de las imágenes en el respaldo)
+sudo apt install -y python3-venv python3-pip git nginx rsync
 ```
 
 Firewall: solo dejamos entrar SSH (22) y HTTP (80).
@@ -305,7 +306,11 @@ sudo -u webdm /srv/webdm/scripts/vencimientos.sh
 tail /srv/webdm/logs/vencimientos.log
 ```
 
-- `respaldo.sh` corre a las **00:30**: deja `webdm-AAAAMMDD-HHMM.dump` (base) y `media-AAAAMMDD-HHMM.tar.gz` (imágenes), y borra los de más de 14 días. Lee la contraseña del `.env` sin ejecutarlo. Cada corrida termina en `logs/respaldo.log` con un renglón `OK respaldo …` o `ERROR respaldo …` con el mensaje del error justo arriba (contraseña mala, disco lleno, etc.).
+- `respaldo.sh` corre a las **00:30**. Deja `webdm-AAAAMMDD-HHMM.dump` (la base de ese día; se conservan 14 días) y actualiza la carpeta `media/` con las imágenes (copia **incremental**, decisión de Dave del 30-nov-2026):
+    - La primera noche copia todas las imágenes; cada noche siguiente agrega solo las nuevas a esa misma carpeta (`rsync -a`).
+    - De `media/` nunca se borra nada: la limpieza de 14 días solo toca los `.dump`, y si alguien quita una imagen en el portal, su copia se queda. Así **todas** las imágenes están siempre en una sola carpeta.
+    - Antes se guardaba un `.tar.gz` completo cada noche (14 copias de todo); así el disco necesario baja de 150 a 80 GB.
+- Lee la contraseña del `.env` sin ejecutarlo. Cada corrida termina en `logs/respaldo.log` con un renglón `OK respaldo …` o `ERROR respaldo …` con el mensaje del error justo arriba (contraseña mala, disco lleno, etc.).
 - `vencimientos.sh` corre a la **1:00**, como en Windows (fase 4f). Va después del respaldo a propósito: si el job hiciera algo inesperado, el respaldo de esa noche está justo antes.
 
 **Importante:** un respaldo en el mismo disco no sirve si el disco falla. Copia `/var/backups/webdm` a otra máquina o carpeta de red con regularidad (por ejemplo, con `rsync` o WinSCP desde Windows).
@@ -404,9 +409,8 @@ sudo systemctl stop webdm
 sudo -u postgres dropdb webdm
 sudo -u postgres createdb -O webdm -E UTF8 -T template0 webdm
 pg_restore -h localhost -U webdm -d webdm --no-owner --no-privileges /var/backups/webdm/webdm-20261201-0030.dump
-# Imágenes (si hace falta):
-sudo rm -rf /srv/webdm/media
-sudo tar -xzf /var/backups/webdm/media-20261201-0030.tar.gz -C /srv/webdm
+# Imágenes (si hace falta): la copia de respaldo tiene TODAS; rsync devuelve las que falten.
+sudo rsync -a /var/backups/webdm/media/ /srv/webdm/media/
 sudo chown -R webdm:webdm /srv/webdm/media
 sudo systemctl start webdm
 ```
@@ -426,7 +430,7 @@ sudo systemctl start webdm
 
 En un Ubuntu con PostgreSQL, Nginx y Gunicorn reales, usando estos mismos archivos:
 
-- Las 239 pruebas pasan con la configuración nueva (9 nuevas de la pantalla Respaldos).
+- Las 240 pruebas pasan con la configuración nueva (10 nuevas de la pantalla Respaldos).
 - Gunicorn arranca con `deploy/gunicorn.conf.py`; `/login/` responde 200 a través de Nginx y los estáticos (`/static/css/webdm.css`) también.
 - Un nombre de servidor no permitido responde 400 y queda registrado en `logs/webdm.log`.
 - `nginx -t` acepta `deploy/nginx-webdm.conf`.

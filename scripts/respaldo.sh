@@ -1,9 +1,12 @@
 #!/bin/sh
 # Respaldo diario de WebDM (fase 5, docs/fase-5.md). cron lo corre a las 00:30 con el usuario webdm.
-# Guarda dos archivos por día en /var/backups/webdm:
-#   webdm-AAAAMMDD-HHMM.dump    la base de datos (pg_dump, formato "custom", se restaura con pg_restore)
-#   media-AAAAMMDD-HHMM.tar.gz  las imágenes de las partidas (carpeta media)
-# y borra los que tengan más de DIAS días. Al final registra la información general
+# En /var/backups/webdm deja:
+#   webdm-AAAAMMDD-HHMM.dump  la base de datos de ese día (pg_dump, formato "custom", se restaura con
+#                             pg_restore). Se conservan DIAS días.
+#   media/                    copia de las imágenes, INCREMENTAL (Dave, 30-nov-2026): cada noche solo
+#                             se copian las imágenes nuevas. Una imagen ya guardada nunca cambia, así
+#                             que no hace falta copiarla otra vez; y las que se quitan en el portal
+#                             se conservan en la copia (no se usa --delete). Al final registra la información general
 # (fecha, OK/ERROR, tamaños, duración, motivo) en la base: pantalla Respaldos de ADMIN.
 set -eu
 cd "$(dirname "$0")/.."
@@ -52,14 +55,16 @@ mkdir -p "$DESTINO"
 # 1) Base de datos. -Fc = formato custom: comprimido y permite restaurar tablas sueltas.
 pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -Fc -f "$DESTINO/webdm-$FECHA.dump" "$DB_NAME"
 
-# 2) Imágenes (si la carpeta ya existe).
+# 2) Imágenes, incremental (si la carpeta ya existe). rsync compara nombre, tamaño y fecha
+#    y solo copia lo que falta. La barra final en "$MEDIA/" significa "el contenido de la carpeta".
 if [ -d "$MEDIA" ]; then
-    tar -czf "$DESTINO/media-$FECHA.tar.gz" -C "$(dirname "$MEDIA")" "$(basename "$MEDIA")"
+    rsync -a "$MEDIA/" "$DESTINO/media/"
 fi
 
 # 3) Limpieza: borra respaldos de más de DIAS días.
-find "$DESTINO" -maxdepth 1 \( -name 'webdm-*.dump' -o -name 'media-*.tar.gz' \) -mtime +"$DIAS" -delete
+# (media/ no se limpia: es una sola copia que va creciendo con las imágenes nuevas.)
+find "$DESTINO" -maxdepth 1 -name 'webdm-*.dump' -mtime +"$DIAS" -delete
 
-ls -lh "$DESTINO"/*"$FECHA"*
+ls -lh "$DESTINO/webdm-$FECHA.dump"
 echo "OK respaldo $FECHA"
-registrar --resultado OK --base "$DESTINO/webdm-$FECHA.dump" --imagenes "$DESTINO/media-$FECHA.tar.gz"
+registrar --resultado OK --base "$DESTINO/webdm-$FECHA.dump" --imagenes "$DESTINO/media"
