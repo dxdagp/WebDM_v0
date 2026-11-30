@@ -77,6 +77,12 @@
             {# Ampliación: material que ya existe, hacia un Centro nuevo. #}
             <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Ampliar {{ p.ampliacion.codigo_sap }} · {{ p.ampliacion.material.descripcion }}</a></td>
             <td>—</td><td>—</td><td>desde {{ p.ampliacion.centro_origen.codigo|default:"—" }}</td>
+          {% elif p.solicitud.flujo == "STAT_ZRA" %}
+            {# Bloqueo / desbloqueo: material, movimiento y el status que queda. #}
+            {% with d=p.cambio_status %}
+            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ d.get_movimiento_display }} {{ d.codigo_sap }} · {{ d.material.descripcion }}</a></td>
+            <td>—</td><td>—</td><td>Status «{{ d.status_actual|default:"vacío" }}» → «{{ d.status_nuevo|default:"vacío" }}»</td>
+            {% endwith %}
           {% elif p.solicitud.flujo == "ASER_ZSA" %}
             {# Alta de servicio: sin Centro ni No. Parte. #}
             <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Servicio {{ p.servicio.tipo_servicio.codigo }} · {{ p.servicio.descripcion }}</a></td>
@@ -101,6 +107,8 @@
             <textarea class="form-control form-control-sm wd-motivo" name="motivo-{{ p.pk }}" rows="1" aria-label="Motivo de {{ p.solicitud.folio }}/{{ p.numero }}">{{ p.motivo_capturado|default:'' }}</textarea></td>
           {% if activa == "dm" and p.solicitud.flujo == "AMPL_ZRA" %}
             <td class="text-secondary small">Ampliación</td>
+          {% elif activa == "dm" and p.solicitud.flujo == "STAT_ZRA" %}
+            <td class="text-secondary small">{{ p.cambio_status.get_movimiento_display }}</td>
           {% elif activa == "dm" and p.solicitud.flujo == "MOD_ZRA" or activa == "dm" and p.solicitud.flujo == "MOD_ZSA" %}
             <td class="text-secondary small">Modificación</td>
           {% elif activa == "dm" %}
@@ -117,7 +125,7 @@
       </tbody>
     </table>
   </div>
-  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar TXT</b>: un solo archivo con todo lo marcado, aunque sean de varios folios, de un tipo a la vez (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt o Alta_Ser.txt; este último lleva el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones y modificaciones se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
+  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar TXT</b>: un solo archivo con todo lo marcado, aunque sean de varios folios, de un tipo a la vez (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt o Alta_Ser.txt; este último lleva el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
   {% if activa == "dm" and hay_amat %}<p class="text-secondary small mt-2">Puedes pegar una columna de códigos desde Excel en la primera celda de Código SAP: se llenan hacia abajo. Solo se terminan las partidas que tienen código.</p>{% endif %}
   <p class="text-secondary small mt-2">Haz clic en el folio de una partida para ver su ficha completa, corregirla o actuar solo sobre ella.</p>
 </form>

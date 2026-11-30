@@ -32,13 +32,14 @@ def _valor(nombre, r, servicio):
     """El dato de una columna para un renglón: r es MaterialSAP (servicios) o MaterialCentro (materiales)."""
     m = r if servicio else r.material
     por_centro = {"centro": lambda: r.centro.codigo, "grupo_compras": lambda: r.grupo_compras,
-                  "categoria": lambda: r.categoria_valoracion, "almacen": lambda: r.almacen, "cebe": lambda: r.cebe}
+                  "categoria": lambda: r.categoria_valoracion, "almacen": lambda: r.almacen, "cebe": lambda: r.cebe,
+                  "status": lambda: r.status}
     if nombre in por_centro:
         return por_centro[nombre]()
     del_material = {"codigo": m.codigo, "tipo": m.tipo_material, "descripcion": m.descripcion, "umb": m.umb,
                     "grupo_articulos": m.grupo_articulos, "ubicacion": m.ubicacion, "no_parte": m.no_parte_original,
                     "tipo_unidad": m.tipo_unidad, "marca": m.marca, "version": m.version,
-                    "anio": m.anio_modelo if m.anio_modelo is not None else "", "compatibilidad": m.compatibilidad,
+                    "anio": m.anio_modelo if m.anio_modelo is not None else "", "compatibilidad": m.compatibilidad, "borrado": m.peticion_borrado,
                     "origen": _origen(m)}
     return del_material[nombre]
 

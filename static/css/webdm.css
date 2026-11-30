@@ -151,3 +151,10 @@ td.wd-error { background: #FFEBE9; }
 .wd-tabla-aser td.auto input { min-width: 50px; width: 60px; }
 .wd-tabla-aser input[name$="-descripcion"] { min-width: 380px; }
 .wd-tabla-aser select { min-width: 160px; }
+
+/* Status ZB (material bloqueado en el Centro): se ve de un vistazo en el catálogo. */
+.wd-bloqueado { color: #CF222E; font-weight: 600; }
+.wd-tabla-stat { min-width: 0; }
+.wd-tabla-stat input, .wd-tabla-stat select { min-width: 110px; }
+.wd-tabla-stat td.auto input { min-width: 50px; width: 60px; }
+.wd-tabla-stat input[name$="-motivo"] { min-width: 260px; }

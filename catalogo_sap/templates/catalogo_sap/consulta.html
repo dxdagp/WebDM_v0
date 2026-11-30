@@ -40,6 +40,18 @@
               <option value=""></option>
               {% for ce in centros %}<option value="{{ ce.pk }}"{% if c.valor == ce.pk|stringformat:"s" %} selected{% endif %}>{{ ce.codigo }}</option>{% endfor %}
             </select>
+          {% elif c.nombre == "status" %}
+            <select name="status" form="filtros" onchange="this.form.submit()" aria-label="Filtrar Status">
+              <option value=""></option>
+              <option value="ZB"{% if c.valor == "ZB" %} selected{% endif %}>ZB</option>
+              <option value="LIBRE"{% if c.valor == "LIBRE" %} selected{% endif %}>(vacío)</option>
+            </select>
+          {% elif c.nombre == "borrado" %}
+            <select name="borrado" form="filtros" onchange="this.form.submit()" aria-label="Filtrar Petición de borrado">
+              <option value=""></option>
+              <option value="X"{% if c.valor == "X" %} selected{% endif %}>X</option>
+              <option value="LIBRE"{% if c.valor == "LIBRE" %} selected{% endif %}>(vacío)</option>
+            </select>
           {% elif c.nombre == "origen" %}
             <select name="origen" form="filtros" onchange="this.form.submit()">
               <option value=""></option>
@@ -87,10 +99,12 @@
         <td>{{ m.compatibilidad|default:"—" }}</td>
         <td>{{ mc.almacen|default:"—" }}</td>
         <td>{{ mc.cebe|default:"—" }}</td>
+        <td>{% if mc.status %}<span class="wd-bloqueado">{{ mc.status }}</span>{% endif %}</td>
+        <td>{% if m.peticion_borrado %}<span class="wd-bloqueado">{{ m.peticion_borrado }}</span>{% endif %}</td>
         <td>{% include "catalogo_sap/_origen_texto.html" %}</td>
       </tr>
     {% endwith %}{% empty %}
-      <tr><td colspan="18" class="vacia">{% if not buscado %}Filtra lo que quieres ver y presiona Buscar. Con los filtros vacíos se muestran todos.{% else %}No hay materiales{% if hay_filtros %} con esos filtros{% endif %}.{% endif %}</td></tr>
+      <tr><td colspan="20" class="vacia">{% if not buscado %}Filtra lo que quieres ver y presiona Buscar. Con los filtros vacíos se muestran todos.{% else %}No hay materiales{% if hay_filtros %} con esos filtros{% endif %}.{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   {% endif %}

@@ -63,6 +63,10 @@ class DetalleServicioInline(DetalleInline):
     model = models.DetalleServicio
 
 
+class DetalleCambioStatusInline(DetalleInline):
+    model = models.DetalleCambioStatus
+
+
 class BitacoraPartidaInline(SoloLecturaMixin, admin.TabularInline):
     """La bitácora de UNA partida en su ficha, de la más antigua a la más reciente."""
 
@@ -96,6 +100,7 @@ class PartidaAdmin(SoloLecturaMixin, admin.ModelAdmin):
             models.Flujo.MOD_ZRA: [DetalleModificacionInline],
             models.Flujo.MOD_ZSA: [DetalleModificacionInline],
             models.Flujo.ASER_ZSA: [DetalleServicioInline],
+            models.Flujo.STAT_ZRA: [DetalleCambioStatusInline],
         }
         return por_flujo.get(obj.solicitud.flujo, []) + [BitacoraPartidaInline] if obj else []
 

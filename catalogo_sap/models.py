@@ -40,6 +40,9 @@ class MaterialSAP(models.Model):
     version = models.CharField("versión de la unidad", max_length=40, blank=True)
     anio_modelo = models.PositiveSmallIntegerField("año modelo", null=True, blank=True)
     compatibilidad = models.CharField("compatibilidad entre unidades", max_length=40, blank=True)
+    # Petición de borrado (Dave, 30-nov-2026): X = marcado para borrado, vacío = no. Es del MATERIAL (todos sus
+    # Centros). Llega al importar el TXT y solo ADMIN la cambia en la ficha del material. Sin flujo; servicios no la usan.
+    peticion_borrado = models.CharField("petición de borrado", max_length=1, blank=True)
     es_servicio = models.BooleanField(default=False)
     origen = models.CharField(max_length=10, choices=Origen.choices)
     folio_origen = models.CharField("folio de origen", max_length=30, blank=True, help_text="Solo para origen WEBDM.")
@@ -60,6 +63,7 @@ class MaterialSAP(models.Model):
             # Materiales y servicios son catálogos independientes (Dave, 28-nov-2026): el mismo
             # código puede existir como material ZRA y como servicio. Único DENTRO de cada catálogo.
             models.UniqueConstraint(fields=["codigo", "es_servicio"], name="materialsap_codigo_unico_por_catalogo"),
+            models.CheckConstraint(condition=Q(peticion_borrado__in=["", "X"]), name="materialsap_borrado_valido"),
         ]
 
     def __str__(self):
@@ -69,6 +73,11 @@ class MaterialSAP(models.Model):
 class MaterialCentro(models.Model):
     """En qué Centros existe cada material. Código SAP + Centro no se repite (sección 17.1)."""
 
+    class Status(models.TextChoices):
+        # Status del material en el Centro (pedido de Dave, 30-nov-2026): ZB = bloqueado, vacío = desbloqueado.
+        DESBLOQUEADO = "", "Desbloqueado"
+        BLOQUEADO = "ZB", "Bloqueado (ZB)"
+
     material = models.ForeignKey(MaterialSAP, on_delete=models.CASCADE, related_name="centros")
     centro = models.ForeignKey("catalogos.Centro", on_delete=models.PROTECT)
     # Datos que en SAP dependen del Centro (pedido de Dave, 28-nov-2026). Texto, como TIPO y UMB:
@@ -77,6 +86,8 @@ class MaterialCentro(models.Model):
     categoria_valoracion = models.CharField("categoría de valoración", max_length=20, blank=True)
     cebe = models.CharField("Centro de Beneficio (CeBe)", max_length=20, blank=True)
     almacen = models.CharField("almacén", max_length=20, blank=True)
+    # Se cambia importando el TXT de SAP o cuando DM finaliza un bloqueo / desbloqueo (STAT_ZRA).
+    status = models.CharField("status", max_length=2, choices=Status.choices, blank=True, default=Status.DESBLOQUEADO)
     agregado = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -84,6 +95,8 @@ class MaterialCentro(models.Model):
         verbose_name_plural = "materiales por Centro"
         constraints = [
             models.UniqueConstraint(fields=["material", "centro"], name="material_centro_unico"),
+            # PostgreSQL rechaza cualquier otro valor: CHECK (status IN ('', 'ZB')).
+            models.CheckConstraint(condition=Q(status__in=["", "ZB"]), name="materialcentro_status_valido"),
         ]
 
     def __str__(self):
@@ -104,6 +117,9 @@ class Importacion(models.Model):
     fecha = models.DateTimeField(auto_now_add=True)
     nombre_archivo = models.CharField(max_length=255)
     importados = models.PositiveIntegerField(default=0)
+    # Material + Centro que ya existían: se actualiza su Status y su Petición de borrado (Dave, 30-nov-2026).
+    actualizados = models.PositiveIntegerField(default=0)
+    sin_cambios = models.PositiveIntegerField("sin cambios", default=0)
     errores = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -143,6 +159,7 @@ class HistorialMaterial(models.Model):
         AMPLIACION = "AMPLIACION", "Ampliación a Centro"
         MODIFICACION = "MODIFICACION", "Modificación"
         CORRECCION_CODIGO = "CORRECCION_CODIGO", "Corrección de Código SAP"
+        STATUS = "STATUS", "Status / petición de borrado"
 
     material = models.ForeignKey(MaterialSAP, on_delete=models.CASCADE, related_name="historial")
     fecha = models.DateTimeField(default=timezone.now)

@@ -28,6 +28,22 @@
         <dt class="col-5">Versión</dt><dd class="col-7">{{ m.version|default:"—" }}</dd>
         <dt class="col-5">Año modelo</dt><dd class="col-7">{{ m.anio_modelo|default:"—" }}</dd>
         <dt class="col-5">Compatibilidad</dt><dd class="col-7">{{ m.compatibilidad|default:"—" }}</dd>
+        {% if not m.es_servicio %}
+        <dt class="col-5">Petición de borrado</dt>
+        <dd class="col-7">
+          {% if puede_marcar_borrado %}
+            {# Solo ADMIN (pedido de Dave). El cambio queda en el Historial del material. #}
+            <form method="post" action="{% url 'catalogo_sap:peticion_borrado' m.pk %}" class="d-flex gap-2 align-items-center">
+              {% csrf_token %}
+              <select name="peticion_borrado" class="form-select form-select-sm" style="max-width:110px" aria-label="Petición de borrado">
+                <option value=""{% if not m.peticion_borrado %} selected{% endif %}>(vacío)</option>
+                <option value="X"{% if m.peticion_borrado == "X" %} selected{% endif %}>X</option>
+              </select>
+              <button class="btn btn-sm btn-outline-secondary">Guardar</button>
+            </form>
+          {% elif m.peticion_borrado %}<span class="wd-bloqueado">{{ m.peticion_borrado }}</span>{% else %}—{% endif %}
+        </dd>
+        {% endif %}
         {% if m.partida_origen %}<dt class="col-5">Solicitud de origen</dt><dd class="col-7"><a href="{% url 'solicitudes:partida' m.partida_origen.pk %}">{{ m.folio_origen }} · partida {{ m.partida_origen.numero }}</a></dd>{% endif %}
       </dl>
     </section>
@@ -57,11 +73,11 @@
   <h2 class="h6 fw-bold mb-2">Por Centro</h2>
   <div class="wd-tabla-caja">
     <table class="table table-sm mb-0">
-      <thead><tr><th>Centro</th><th>Grupo de compras</th><th>Categoría de valoración</th><th>Almacén</th><th>CeBe</th><th>Agregado</th></tr></thead>
+      <thead><tr><th>Centro</th><th>Grupo de compras</th><th>Categoría de valoración</th><th>Almacén</th><th>CeBe</th><th>Status</th><th>Agregado</th></tr></thead>
       <tbody>
       {% for mc in centros %}
         <tr><td>{{ mc.centro.codigo }}</td><td>{{ mc.grupo_compras|default:"—" }}</td><td>{{ mc.categoria_valoracion|default:"—" }}</td>
-            <td>{{ mc.almacen|default:"—" }}</td><td>{{ mc.cebe|default:"—" }}</td><td>{{ mc.agregado|date:"d/m/Y" }}</td></tr>
+            <td>{{ mc.almacen|default:"—" }}</td><td>{{ mc.cebe|default:"—" }}</td><td>{{ mc.status|default:"" }}</td><td>{{ mc.agregado|date:"d/m/Y" }}</td></tr>
       {% endfor %}
       </tbody>
     </table>

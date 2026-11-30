@@ -4,11 +4,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 
 from catalogos.models import Centro
 
 from . import exportar
+from . import historial as historial_material
 from .importar import COLUMNAS, ArchivoInvalido, importar
 from .models import Importacion, MaterialCentro, MaterialSAP
 
@@ -47,8 +50,14 @@ COLUMNAS_MATERIALES = [
     ("compatibilidad", "material__compatibilidad__icontains", "Compatibilidad"),
     ("almacen", None, "Almacén"),
     ("cebe", None, "CeBe"),
+    # Status en el Centro (Dave, 30-nov-2026): ZB = bloqueado, vacío = desbloqueado.
+    ("status", "status", "Status"),
+    # Petición de borrado (Dave, 30-nov-2026): es del material, X o vacío; solo en el catálogo de materiales.
+    ("borrado", "material__peticion_borrado", "Petición de borrado"),
     ("origen", "material__origen", "Origen"),
 ]
+# En la URL "vacío" no se puede mandar como filtro (vacío = sin filtro): se usa la palabra LIBRE.
+FILTROS_FIJOS = {"status": {"ZB": "ZB", "LIBRE": ""}, "borrado": {"X": "X", "LIBRE": ""}}
 
 # Servicios: mismo formato que materiales (pedido de Dave), un renglón por código y sin Centro.
 COLUMNAS_SERVICIOS = [
@@ -85,8 +94,12 @@ def _filtrar(request, servicio):
     for nombre, busqueda, titulo in definicion:
         valor = request.GET.get(nombre, "").strip()
         if busqueda and valor:
-            if nombre in ("centro", "anio") and not valor.isdigit():
+            if (nombre in ("centro", "anio") and not valor.isdigit()) or (nombre in FILTROS_FIJOS and valor not in FILTROS_FIJOS[nombre]):
                 valor = ""  # basura en la URL: se ignora en vez de tronar
+            elif nombre in FILTROS_FIJOS:
+                # WHERE status = 'ZB'   o   WHERE status = ''   (igual con peticion_borrado)
+                renglones = renglones.filter(**{busqueda: FILTROS_FIJOS[nombre][valor]})
+                hay_filtros = True
             else:
                 # Cada filtro con valor agrega un AND al WHERE.
                 renglones = renglones.filter(**{busqueda: valor})
@@ -130,7 +143,38 @@ def material(request, pk):
     imagenes = m.partida_origen.imagenes.order_by("orden") if m.partida_origen else []
     return render(request, "catalogo_sap/material.html", {
         "m": m, "centros": m.centros.select_related("centro").order_by("centro__codigo"), "imagenes": imagenes,
+        "puede_marcar_borrado": es_admin(request.user),
     })
+
+
+def es_admin(usuario):
+    return usuario.is_superuser or usuario.groups.filter(name="ADMIN").exists()
+
+
+@login_required
+@require_POST
+def peticion_borrado(request, pk):
+    """Solo ADMIN marca o quita la Petición de borrado de un material (pedido de Dave, 30-nov-2026).
+
+    SQL:  UPDATE catalogo_sap_materialsap SET peticion_borrado = 'X' WHERE id = %s
+    y un INSERT en el historial del material con el valor anterior y el nuevo.
+    """
+    if not es_admin(request.user):
+        raise PermissionDenied("Solo ADMIN puede cambiar la Petición de borrado.")
+    m = get_object_or_404(MaterialSAP, pk=pk, es_servicio=False)
+    nuevo = request.POST.get("peticion_borrado", "").strip().upper()
+    if nuevo not in ("", "X"):
+        messages.error(request, "La Petición de borrado solo puede ser X o vacía.")
+    elif nuevo == m.peticion_borrado:
+        messages.info(request, "Sin cambios.")
+    else:
+        with transaction.atomic():
+            antes = m.peticion_borrado
+            m.peticion_borrado = nuevo
+            m.save(update_fields=["peticion_borrado"])
+            historial_material.borrado_admin(m, request.user, antes, nuevo)
+        messages.success(request, "Petición de borrado " + ("marcada (X)." if nuevo else "quitada."))
+    return redirect("catalogo_sap:material", pk=m.pk)
 
 
 @login_required
@@ -165,7 +209,9 @@ def importar_txt(request):
             except ArchivoInvalido as e:
                 messages.error(request, f"No se importó nada: {e}")
             else:
-                messages.success(request, f"Importación terminada: {imp.importados} renglón(es) importado(s), {imp.errores} con error.")
+                actualizados = f"{imp.actualizados} actualizado(s), " if imp.actualizados else ""
+                messages.success(request, f"Importación terminada: {imp.importados} renglón(es) importado(s), "
+                                          f"{actualizados}{imp.errores} con error.")
                 return redirect("catalogo_sap:importacion", pk=imp.pk)
     return render(request, "catalogo_sap/importar.html", {
         "historial": Importacion.objects.select_related("usuario")[:20],

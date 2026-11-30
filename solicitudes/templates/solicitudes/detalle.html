@@ -28,6 +28,21 @@
     </tbody>
   </table>
 </div>
+{% elif solicitud.flujo == "STAT_ZRA" %}
+<div class="wd-tabla-caja mb-4">
+  <table class="wd-tabla wd-catalogo">
+    <thead><tr><th>Partida</th><th>Material</th><th>Descripción</th><th>Centro</th><th>Movimiento</th><th>Status actual</th>
+               <th>Status nuevo</th><th>Motivo</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for p in solicitud.partidas.all %}{% with d=p.cambio_status %}
+      <tr id="partida-{{ p.numero }}"><td>{{ p.numero }}</td><td>{{ d.codigo_sap|default:"—" }}</td><td>{{ d.material.descripcion|default:"—" }}</td>
+          <td>{{ p.centro.codigo|default:"—" }}</td><td>{{ d.get_movimiento_display|default:"—" }}</td>
+          <td>{{ d.status_actual|default:"(vacío)" }}</td><td>{% if d.movimiento %}{{ d.status_nuevo|default:"(vacío)" }}{% else %}—{% endif %}</td>
+          <td>{{ d.motivo|default:"—" }}</td><td><span class="wd-estado">{{ p.estado }}</span> {% aviso_vencimiento p %}</td></tr>
+    {% endwith %}{% endfor %}
+    </tbody>
+  </table>
+</div>
 {% elif solicitud.flujo == "ASER_ZSA" %}
 <div class="wd-tabla-caja mb-4">
   <table class="wd-tabla wd-catalogo">

@@ -33,7 +33,7 @@ PERMISOS_ADMIN = [
     )],
     *[("solicitudes", m, ["view"]) for m in (
         "solicitud", "partida", "evento", "detallealta", "detalleampliacion", "detallemodificacion",
-        "detalleservicio", "imagenpartida", "contadorfolio",
+        "detalleservicio", "detallecambiostatus", "imagenpartida", "contadorfolio",
     )],
 ]
 

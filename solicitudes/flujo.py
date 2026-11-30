@@ -60,8 +60,8 @@ TRANSICIONES = {
     # Solo AMPL_ZRA (sección 10.4): DM retira una partida con motivo, por ejemplo si SAP la rechazó.
     "excluir": Transicion("DM", E.EN_DM, E.EXCLUIDA, Evento.Tipo.EXCLUSION, pide_motivo=True),
 }
-SOLO_AMPLIACION = {"excluir"}  # y modificaciones: los flujos que DM manda a SAP por TXT
-FLUJOS_CON_TXT = {"AMPL_ZRA", "MOD_ZRA", "MOD_ZSA"}
+SOLO_AMPLIACION = {"excluir"}  # y modificaciones y bloqueos / desbloqueos: los flujos que DM manda a SAP por TXT
+FLUJOS_CON_TXT = {"AMPL_ZRA", "MOD_ZRA", "MOD_ZSA", "STAT_ZRA"}
 
 
 def roles_de(usuario):
@@ -81,6 +81,10 @@ def faltantes(partida):
         from .alta_servicio import faltantes as faltantes_aser
 
         return faltantes_aser(partida)
+    if partida.solicitud.flujo == "STAT_ZRA":
+        from .cambio_status import faltantes as faltantes_stat
+
+        return faltantes_stat(partida)
     if partida.solicitud.flujo in ("MOD_ZRA", "MOD_ZSA"):
         from .modificacion import faltantes as faltantes_mod
 
@@ -183,7 +187,7 @@ def aplicar(usuario, accion, ids, motivo=""):
         raise AccionNoPermitida("Alguna partida ya no existe. Recarga la página.")
     _verificar_alcance(usuario, partidas, t)
     if accion in SOLO_AMPLIACION and any(p.solicitud.flujo not in FLUJOS_CON_TXT for p in partidas):
-        raise AccionNoPermitida("Solo las ampliaciones y modificaciones se pueden excluir.")
+        raise AccionNoPermitida("Solo las ampliaciones, modificaciones y bloqueos / desbloqueos se pueden excluir.")
 
     movidas = [p for p in partidas if p.estado != t.desde]
     if movidas:

@@ -36,11 +36,37 @@ def modificacion_webdm(material, usuario, partida, campo, antes, despues):
         campo=campo, antes=antes[:100], despues=despues[:100], **_de_partida(partida))
 
 
+def status_webdm(material, usuario, partida, antes, despues):
+    """DM finalizó un STAT_ZRA: el Status del material en el Centro de la partida cambió (ZB = bloqueado)."""
+    return HistorialMaterial.objects.create(
+        material=material, tipo=H.STATUS, usuario=usuario, centro=partida.centro.codigo, campo="Status",
+        antes=antes, despues=despues, **_de_partida(partida))
+
+
 def correccion_codigo(material, usuario, partida, antes, despues):
     """DM corrigió el Código SAP de un alta ya terminada."""
     return HistorialMaterial.objects.create(
         material=material, tipo=H.CORRECCION_CODIGO, usuario=usuario, campo="Código SAP", antes=antes, despues=despues,
         **_de_partida(partida))
+
+
+def borrado_admin(material, usuario, antes, despues):
+    """ADMIN cambió la Petición de borrado en la ficha del material."""
+    return HistorialMaterial.objects.create(material=material, tipo=H.STATUS, origen=WEBDM, usuario=usuario,
+                                            campo="Petición de borrado", antes=antes, despues=despues)
+
+
+def status_importado(importacion, cambios):
+    """Importación que actualizó Status o Petición de borrado de un Material + Centro que ya existía.
+
+    cambios = [(id del material, código de Centro o "" si es del material, nombre del dato, antes, después)].
+    """
+    HistorialMaterial.objects.bulk_create([
+        HistorialMaterial(material_id=material_id, tipo=H.STATUS, origen=IMPORT, importacion=importacion,
+                          folio=importacion.nombre_archivo[:30], usuario_id=importacion.usuario_id, fecha=importacion.fecha,
+                          centro=centro, campo=campo, antes=antes, despues=despues)
+        for material_id, centro, campo, antes, despues in cambios
+    ], batch_size=1000)
 
 
 def importados(importacion, nuevos, centros):
