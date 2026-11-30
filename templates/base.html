@@ -47,7 +47,10 @@
   </main>
 </div>
 {% else %}
+  {# Páginas sin sesión. Una página puede reemplazar todo el bloque "publico" (el login lo hace). #}
+  {% block publico %}
   <main class="container py-5">{% block contenido_publico %}{% endblock %}</main>
+  {% endblock %}
 {% endif %}
 {% block scripts %}{% endblock %}
 </body>

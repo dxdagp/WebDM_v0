@@ -1,26 +1,52 @@
 {% extends "base.html" %}
+{% load static %}
 {% block titulo %}Iniciar sesión · WebDM{% endblock %}
-{% block contenido_publico %}
-<div class="row justify-content-center">
-  <div class="col-12 col-sm-8 col-md-5">
-    <h1 class="h4 mb-3">Iniciar sesión</h1>
-    {% if form.errors %}
-      <div class="alert alert-danger">Usuario o contraseña incorrectos.</div>
-    {% endif %}
-    <form method="post">
-      {% csrf_token %}
-      <div class="mb-3">
-        <label class="form-label" for="id_username">Usuario</label>
-        <input class="form-control" type="text" name="username" id="id_username" autofocus required>
+{# Reemplazamos todo el bloque "publico" de base.html para controlar el diseño completo de la pantalla. #}
+{% block publico %}
+<div class="wd-login">
+  {# 1) Zona central: crece y centra la tarjeta vertical y horizontalmente (ver .wd-login-centro en webdm.css). #}
+  <main class="wd-login-centro">
+    <div class="wd-login-caja">
+      <header class="wd-login-encabezado">
+        <h1 class="wd-login-titulo">WebDM</h1>
+        <p class="wd-login-subtitulo">Portal de datos maestros SAP</p>
+      </header>
+
+      <div class="wd-login-tarjeta">
+        <h2 class="wd-login-accion">Iniciar sesión</h2>
+        {% if form.errors %}
+          <div class="alert alert-danger py-2">Usuario o contraseña incorrectos.</div>
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          <div class="mb-3">
+            <label class="form-label" for="id_username">Usuario</label>
+            <input class="form-control" type="text" name="username" id="id_username" autofocus required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="id_password">Contraseña</label>
+            <input class="form-control" type="password" name="password" id="id_password" required>
+          </div>
+          {# "next" recuerda a qué página quería ir el usuario antes de que se le pidiera entrar. #}
+          <input type="hidden" name="next" value="{{ next }}">
+          <button class="btn btn-primary w-100" type="submit">Entrar</button>
+        </form>
       </div>
-      <div class="mb-3">
-        <label class="form-label" for="id_password">Contraseña</label>
-        <input class="form-control" type="password" name="password" id="id_password" required>
-      </div>
-      {# "next" recuerda a qué página quería ir el usuario antes de que se le pidiera entrar. #}
-      <input type="hidden" name="next" value="{{ next }}">
-      <button class="btn btn-primary w-100" type="submit">Entrar</button>
-    </form>
-  </div>
+    </div>
+  </main>
+
+  {% comment %}
+    2) Pie de página con los logos de la empresa.
+       Para poner un logo: copia la imagen a static\img\logos\ con el nombre logo1.png, logo2.png o logo3.png.
+       Mientras el archivo no exista, onerror muestra un recuadro punteado en su lugar.
+       Para más o menos logos, copia o borra un <img>.
+  {% endcomment %}
+  <footer class="wd-login-pie">
+    <div class="wd-logos">
+      <img src="{% static 'img/logos/logo1.png' %}" alt="Logo 1" onerror="this.outerHTML='<span class=&quot;wd-logo-vacio&quot;>Logo 1</span>'">
+      <img src="{% static 'img/logos/logo2.png' %}" alt="Logo 2" onerror="this.outerHTML='<span class=&quot;wd-logo-vacio&quot;>Logo 2</span>'">
+      <img src="{% static 'img/logos/logo3.png' %}" alt="Logo 3" onerror="this.outerHTML='<span class=&quot;wd-logo-vacio&quot;>Logo 3</span>'">
+    </div>
+  </footer>
 </div>
 {% endblock %}

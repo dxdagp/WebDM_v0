@@ -158,3 +158,20 @@ td.wd-error { background: #FFEBE9; }
 .wd-tabla-stat input, .wd-tabla-stat select { min-width: 110px; }
 .wd-tabla-stat td.auto input { min-width: 50px; width: 60px; }
 .wd-tabla-stat input[name$="-motivo"] { min-width: 260px; }
+
+/* --- Pantalla de inicio de sesión (pedido de Dave, 30-nov-2026) ------------
+   .wd-login ocupa toda la altura de la ventana (100vh) y es una columna flex:
+   arriba el centro (que crece con flex: 1) y abajo el pie con los logos.    */
+.wd-login { min-height: 100vh; display: flex; flex-direction: column; }
+.wd-login-centro { flex: 1; display: flex; align-items: center; justify-content: center; padding: 2rem 1rem; }
+.wd-login-caja { width: 100%; max-width: 380px; }
+.wd-login-encabezado { text-align: center; margin-bottom: 1.25rem; }
+.wd-login-titulo { font-size: 2.5rem; font-weight: 700; margin: 0; color: #0B5ED7; letter-spacing: .5px; }
+.wd-login-subtitulo { font-size: 1rem; color: #57606A; margin: .25rem 0 0; }
+.wd-login-tarjeta { background: #FFF; border: 1px solid #D0D7DE; border-radius: 8px; padding: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.wd-login-accion { font-size: 1.25rem; font-weight: 600; text-align: center; margin-bottom: 1rem; }
+.wd-login-pie { border-top: 1px solid #D0D7DE; background: #FFF; padding: 1rem; }
+.wd-logos { display: flex; flex-wrap: wrap; gap: 2rem; justify-content: center; align-items: center; }
+.wd-logos img { max-height: 48px; max-width: 160px; object-fit: contain; }
+.wd-logo-vacio { display: inline-flex; align-items: center; justify-content: center; width: 140px; height: 48px;
+  border: 1px dashed #AFB8C1; border-radius: 4px; color: #8C959F; font-size: .85rem; }
