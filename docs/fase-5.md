@@ -1,0 +1,420 @@
+# Fase 5: despliegue en Ubuntu dentro de la intranet
+
+Decisión de Dave (30-nov-2026): por ahora WebDM se instala en un servidor Ubuntu **dentro de la intranet**. El acceso por internet queda para después (la opción recomendada entonces es Cloudflare Tunnel).
+
+Supuestos de esta guía (cámbialos si tu caso es otro):
+
+| Dato | Supuesto |
+| --- | --- |
+| Sistema | Ubuntu Server 24.04 LTS, servidor solo para WebDM |
+| PostgreSQL | **18**, la misma versión que usas en Windows (ver paso 3) |
+| Dirección | `192.168.1.50` o `webdm.empresa.local` (ejemplos: pon los tuyos) |
+| HTTPS | No al inicio (HTTP en la intranet). El paso 12 explica cómo activarlo |
+| Carpeta | `/srv/webdm`, con un usuario del sistema llamado `webdm` |
+
+## 0. Cómo queda armado
+
+```
+Navegador (PC de la intranet)
+   │  http://192.168.1.50
+   ▼
+Nginx  (puerto 80)  ── /static/ ──► /srv/webdm/staticfiles  (CSS, JS, logos)
+   │  todo lo demás
+   ▼
+Gunicorn (127.0.0.1:8000, varios procesos)  ◄── systemd lo arranca y lo vigila
+   │
+   ▼
+Django (WebDM)  ──►  PostgreSQL 18 (localhost:5432)
+   │
+   └─► /srv/webdm/media (imágenes)    /srv/webdm/logs (bitácoras)
+
+cron (usuario webdm): 00:30 respaldo.sh   01:00 vencimientos.sh
+```
+
+Por qué tres programas y no solo `runserver`:
+
+- **`runserver`** es para desarrollo: atiende una petición a la vez, no se levanta solo si se cae, y Django mismo dice que no es seguro en producción.
+- **Gunicorn** ejecuta Django con varios procesos en paralelo.
+- **Nginx** es la puerta de entrada: recibe a los navegadores, sirve los archivos estáticos muy rápido y le pasa el resto a Gunicorn. Más adelante también hará el HTTPS.
+- **systemd** es el administrador de servicios de Ubuntu: arranca Gunicorn al encender el servidor y lo reinicia si falla.
+
+## 1. Lo que cambió en el repositorio
+
+| Archivo | Para qué |
+| --- | --- |
+| `config/settings.py` | Bitácora de errores `logs/webdm.log` y opciones de HTTPS que se activan desde el `.env`. |
+| `.env.example` | Variables nuevas para el servidor (comentadas). |
+| `requirements.txt` | `gunicorn` (solo se instala en Linux; en Windows pip lo salta). |
+| `deploy/gunicorn.conf.py` | Configuración de Gunicorn. |
+| `deploy/webdm.service` | Servicio de systemd. |
+| `deploy/nginx-webdm.conf` | Sitio de Nginx. |
+| `deploy/logrotate-webdm` | Rotación semanal de las bitácoras. |
+| `deploy/crontab-webdm` | Respaldo 00:30 y vencimientos 01:00. |
+| `scripts/respaldo.sh` | Respaldo diario de la base y las imágenes. |
+| `scripts/actualizar.sh` | Actualización: respaldo → git pull → migrate → collectstatic → reinicio. |
+
+### 1.1 La bitácora de errores (`logs/webdm.log`)
+
+Con `DEBUG=False` el usuario solo ve "Error del servidor (500)". Ya no aparece la página amarilla con el detalle, y está bien: esa página enseña código y configuración a cualquiera. El detalle ahora queda en `logs/webdm.log`. Lo que se escribe ahí:
+
+| Logger | Qué registra |
+| --- | --- |
+| `django.request` (ERROR) | Cada error 500, con el traceback completo (archivo y línea). |
+| `django.security` (WARNING) | Peticiones con un nombre de servidor no permitido, fallas de CSRF, etc. |
+| `webdm` (INFO) | Libre para mensajes propios: `logging.getLogger("webdm").info("...")`. |
+
+Ejemplo real de un renglón (probado con alguien entrando con un nombre no permitido):
+
+```
+2026-11-30 12:29:16 ERROR django.security.DisallowedHost Invalid HTTP_HOST header: 'evil.com'. You may need to add 'evil.com' to ALLOWED_HOSTS.
+```
+
+En Windows también lo vas a ver aparecer en `C:\proyectos\WebDM_v0\logs\webdm.log` (Python lo rota a los 5 MB). En Ubuntu lo rota `logrotate` cada semana.
+
+La propuesta más amplia de bitácoras (pantalla Bitácora para ADMIN y registro de logins fallidos) sigue pendiente de tu respuesta; esto es solo la base.
+
+### 1.2 Probar el cambio en Windows antes de subir al servidor
+
+```powershell
+cd C:\proyectos\WebDM_v0
+.\.venv\Scripts\Activate.ps1
+git fetch origin
+git checkout claude/project-thread-sl8nk3
+git pull
+pip install -r requirements.txt   # no instala nada nuevo en Windows
+python manage.py test             # 230 pruebas
+python manage.py runserver
+```
+
+Abre `http://localhost:8000`, entra normalmente y luego revisa que exista `logs\webdm.log` (puede estar vacío: solo se llena con errores).
+
+## 2. Preparar Ubuntu
+
+Entra al servidor por SSH desde PowerShell (`ssh tu_usuario@192.168.1.50`) y ejecuta:
+
+```bash
+sudo apt update && sudo apt upgrade -y
+# Hora de México: cron y las fechas de los respaldos usan la hora del servidor.
+sudo timedatectl set-timezone America/Mexico_City
+timedatectl                      # debe decir America/Mexico_City
+# Python, git y Nginx
+sudo apt install -y python3-venv python3-pip git nginx
+```
+
+Firewall: solo dejamos entrar SSH (22) y HTTP (80).
+
+```bash
+sudo ufw allow OpenSSH
+sudo ufw allow 'Nginx HTTP'      # cuando actives HTTPS: sudo ufw allow 'Nginx Full'
+sudo ufw enable
+sudo ufw status
+```
+
+PostgreSQL (5432) **no** se abre: solo Django, desde la misma máquina, habla con la base.
+
+## 3. PostgreSQL 18
+
+Ubuntu 24.04 trae PostgreSQL 16, pero tu respaldo sale de un PostgreSQL 18 de Windows, y `pg_restore` de una versión vieja no puede leer el respaldo de una nueva. Por eso instalamos la 18 del repositorio oficial de PostgreSQL (PGDG):
+
+```bash
+sudo apt install -y postgresql-common
+sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh   # pide Enter para continuar
+sudo apt install -y postgresql-18
+psql --version                   # psql (PostgreSQL) 18.x
+```
+
+Crea el usuario y la base de WebDM. `sudo -u postgres psql` entra como el superusuario de PostgreSQL:
+
+```bash
+sudo -u postgres psql
+```
+
+```sql
+-- Usa una contraseña larga; la vas a poner en el .env (paso 5).
+CREATE ROLE webdm LOGIN PASSWORD 'una-contraseña-larga';
+CREATE DATABASE webdm OWNER webdm ENCODING 'UTF8' TEMPLATE template0;
+\q
+```
+
+`ENCODING 'UTF8'` garantiza que la Ñ y los acentos se guarden bien. `TEMPLATE template0` es necesario para poder elegir la codificación.
+
+## 4. Usuario `webdm` y el código
+
+Un usuario del sistema sin contraseña ni shell de inicio: nadie entra con él, solo ejecuta WebDM.
+
+```bash
+sudo adduser --system --group --no-create-home --home /srv/webdm webdm
+sudo mkdir /srv/webdm
+sudo chown webdm:webdm /srv/webdm
+sudo chmod 755 /srv/webdm        # Nginx (usuario www-data) necesita entrar a staticfiles
+
+# El repositorio es público, así que se clona sin contraseña.
+sudo -u webdm git clone https://github.com/dxdagp/WebDM_v0.git /srv/webdm
+
+# Entorno virtual y dependencias (aquí sí se instala gunicorn)
+sudo -u webdm python3 -m venv /srv/webdm/.venv
+sudo -u webdm /srv/webdm/.venv/bin/pip install -r /srv/webdm/requirements.txt
+```
+
+`sudo -u webdm` significa "ejecuta este comando como el usuario webdm". Así todos los archivos quedan con dueño `webdm`.
+
+Si algún día vuelves privado el repositorio, el servidor necesitará una "deploy key" de GitHub para hacer `git pull`.
+
+## 5. El archivo `.env` del servidor
+
+Genera una SECRET_KEY nueva (no reutilices la de Windows):
+
+```bash
+sudo -u webdm /srv/webdm/.venv/bin/python -c "from django.core.management.utils import get_random_secret_key as k; print(k())"
+```
+
+```bash
+sudo -u webdm nano /srv/webdm/.env
+```
+
+```ini
+DJANGO_SECRET_KEY=pega-aquí-la-clave-generada
+DJANGO_DEBUG=false
+DJANGO_ALLOWED_HOSTS=192.168.1.50,webdm.empresa.local
+DJANGO_TIME_ZONE=America/Mexico_City
+DJANGO_MEDIA_ROOT=/srv/webdm/media
+DJANGO_LOG_DIR=/srv/webdm/logs
+
+DB_NAME=webdm
+DB_USER=webdm
+DB_PASSWORD=una-contraseña-larga
+DB_HOST=localhost
+DB_PORT=5432
+```
+
+```bash
+sudo chmod 600 /srv/webdm/.env   # solo webdm puede leerlo (tiene contraseñas)
+```
+
+- **`DJANGO_DEBUG=false`** es lo más importante: con `true` cualquier error enseña código y configuración.
+- **`DJANGO_ALLOWED_HOSTS`** lista la IP y/o el nombre con los que entran los usuarios. Si alguien entra con otro, Django responde 400 (Bad Request). Es una protección contra un ataque llamado "Host header injection".
+
+## 6. Pasar los datos de Windows a Ubuntu
+
+Si prefieres empezar en limpio, salta este paso y en el paso 7 crea el administrador con `createsuperuser`.
+
+### 6.1 En Windows (PowerShell)
+
+```powershell
+cd C:\proyectos\WebDM_v0
+# Respaldo de la base en formato "custom" (-Fc): comprimido, se restaura con pg_restore.
+& "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -h localhost -U webdm -Fc -f webdm.dump webdm
+# Copia el respaldo y la carpeta de imágenes al servidor (Windows 10/11 ya trae scp).
+scp webdm.dump tu_usuario@192.168.1.50:/tmp/
+scp -r media tu_usuario@192.168.1.50:/tmp/media
+```
+
+Si en tu `.env` de Windows `DJANGO_MEDIA_ROOT` apunta a otra carpeta, copia esa en lugar de `media`.
+
+### 6.2 En Ubuntu
+
+```bash
+# Restaura conectándose como webdm: todas las tablas quedan con dueño webdm.
+#   --no-owner      no intenta poner los dueños de Windows
+#   --no-privileges no copia permisos de usuarios que aquí no existen
+pg_restore -h localhost -U webdm -d webdm --no-owner --no-privileges /tmp/webdm.dump
+# (pide la contraseña de webdm)
+
+# Imágenes
+sudo mv /tmp/media /srv/webdm/media
+sudo chown -R webdm:webdm /srv/webdm/media
+rm /tmp/webdm.dump
+```
+
+Revisa que llegaron los datos:
+
+```bash
+psql -h localhost -U webdm webdm -c "SELECT flujo, count(*) FROM solicitudes_solicitud GROUP BY flujo;"
+psql -h localhost -U webdm webdm -c "SELECT count(*) FROM usuarios_usuario;"
+```
+
+Los usuarios y contraseñas viajan con la base: entras con los mismos de Windows.
+
+## 7. Migrar, juntar estáticos y revisar
+
+```bash
+cd /srv/webdm
+sudo -u webdm .venv/bin/python manage.py migrate          # con datos de Windows al día: "No migrations to apply"
+sudo -u webdm .venv/bin/python manage.py collectstatic --noinput
+sudo -u webdm .venv/bin/python manage.py check --deploy
+# Solo si empezaste en limpio:
+# sudo -u webdm .venv/bin/python manage.py createsuperuser
+```
+
+- **`collectstatic`** copia el CSS, JS y logos de todas las apps a `staticfiles/` para que Nginx los sirva. Con `DEBUG=False` Django ya no los sirve.
+- **`check --deploy`** revisa la configuración de producción. En HTTP vas a ver 4 avisos (`W004`, `W008`, `W012`, `W016`). Todos hablan de HTTPS y son normales mientras no lo actives. Con el paso 12 desaparecen `W012` y `W016`. `W008` lo resuelve Nginx (redirige a https) y `W004` (HSTS) lo dejamos apagado a propósito: en una intranet es fácil equivocarse con él y no se puede deshacer en los navegadores.
+
+Prueba Gunicorn a mano antes de crear el servicio:
+
+```bash
+sudo -u webdm .venv/bin/gunicorn -c deploy/gunicorn.conf.py config.wsgi
+# En otra terminal SSH:  curl -I http://127.0.0.1:8000/login/   → HTTP/1.1 200 OK
+# Ctrl+C para detenerlo
+```
+
+## 8. systemd: Gunicorn como servicio
+
+```bash
+sudo cp /srv/webdm/deploy/webdm.service /etc/systemd/system/webdm.service
+sudo systemctl daemon-reload            # systemd lee el archivo nuevo
+sudo systemctl enable --now webdm       # lo activa al arrancar y lo inicia ya
+sudo systemctl status webdm             # debe decir "active (running)"
+```
+
+Lee `deploy/webdm.service`: cada renglón está comentado. Lo esencial es `User=webdm` (no corre como root), `WorkingDirectory=/srv/webdm` y `Restart=on-failure`.
+
+## 9. Nginx
+
+Edita primero `server_name` con tu IP y/o nombre (las mismas de `DJANGO_ALLOWED_HOSTS`):
+
+```bash
+sudo cp /srv/webdm/deploy/nginx-webdm.conf /etc/nginx/sites-available/webdm
+sudo nano /etc/nginx/sites-available/webdm      # cambia server_name
+sudo ln -s /etc/nginx/sites-available/webdm /etc/nginx/sites-enabled/webdm
+sudo rm /etc/nginx/sites-enabled/default        # quita la página "Welcome to nginx"
+sudo nginx -t                                   # revisa la sintaxis
+sudo systemctl reload nginx
+```
+
+Desde cualquier PC de la intranet abre `http://192.168.1.50`. Debe aparecer el login de WebDM con sus estilos y logos.
+
+`client_max_body_size 0` quita el límite de 1 MB que Nginx trae por omisión (importar el TXT del catálogo SAP, imágenes). `proxy_read_timeout 300s` da 5 minutos a las importaciones grandes, igual que el `timeout` de Gunicorn.
+
+## 10. Tareas programadas: respaldos y vencimientos
+
+```bash
+# Carpeta de respaldos
+sudo mkdir -p /var/backups/webdm
+sudo chown webdm:webdm /var/backups/webdm
+sudo chmod 700 /var/backups/webdm
+
+# Carga las dos tareas en el crontab del usuario webdm
+sudo crontab -u webdm /srv/webdm/deploy/crontab-webdm
+sudo crontab -u webdm -l
+
+# Pruébalas ya, sin esperar a la noche
+sudo -u webdm /srv/webdm/scripts/respaldo.sh
+ls -lh /var/backups/webdm
+sudo -u webdm /srv/webdm/scripts/vencimientos.sh
+tail /srv/webdm/logs/vencimientos.log
+```
+
+- `respaldo.sh` corre a las **00:30**: deja `webdm-AAAAMMDD-HHMM.dump` (base) y `media-AAAAMMDD-HHMM.tar.gz` (imágenes), y borra los de más de 14 días. Lee la contraseña del `.env` sin ejecutarlo.
+- `vencimientos.sh` corre a la **1:00**, como en Windows (fase 4f). Va después del respaldo a propósito: si el job hiciera algo inesperado, el respaldo de esa noche está justo antes.
+
+**Importante:** un respaldo en el mismo disco no sirve si el disco falla. Copia `/var/backups/webdm` a otra máquina o carpeta de red con regularidad (por ejemplo, con `rsync` o WinSCP desde Windows).
+
+### 10.1 Rotación de bitácoras
+
+```bash
+sudo cp /srv/webdm/deploy/logrotate-webdm /etc/logrotate.d/webdm
+sudo logrotate -d /etc/logrotate.d/webdm        # simulación: no cambia nada
+```
+
+Cada semana `webdm.log` pasa a `webdm.log.1`, las viejas se comprimen y se guardan 8 semanas.
+
+## 11. Dónde ver qué pasa
+
+| Qué | Dónde | Cómo verlo |
+| --- | --- | --- |
+| Errores de Django (500, seguridad) | `/srv/webdm/logs/webdm.log` | `tail -f /srv/webdm/logs/webdm.log` |
+| Cada petición y arranques de Gunicorn | journal de systemd | `sudo journalctl -u webdm -f` |
+| Peticiones que llegan a Nginx | `/var/log/nginx/webdm.access.log` | `sudo tail -f /var/log/nginx/webdm.access.log` |
+| Errores de Nginx (502, 413…) | `/var/log/nginx/webdm.error.log` | `sudo tail /var/log/nginx/webdm.error.log` |
+| Job de vencimientos | `/srv/webdm/logs/vencimientos.log` | `tail /srv/webdm/logs/vencimientos.log` |
+| Respaldos | `/srv/webdm/logs/respaldo.log` | `tail /srv/webdm/logs/respaldo.log` |
+
+## 12. HTTPS en la intranet (opcional)
+
+En HTTP la contraseña viaja sin cifrar por la red interna. Para cifrarla necesitas un certificado:
+
+- **De la CA interna de tu empresa** (si TI tiene una, p. ej. con Active Directory): es lo mejor, los navegadores de la empresa ya confían en ella. Pide un certificado para `webdm.empresa.local`.
+- **Autofirmado**: funciona, pero cada navegador mostrará "La conexión no es privada" hasta que se acepte o se instale el certificado.
+
+Autofirmado, válido 3 años:
+
+```bash
+sudo mkdir -p /etc/ssl/webdm
+sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1095 \
+  -keyout /etc/ssl/webdm/webdm.key -out /etc/ssl/webdm/webdm.crt \
+  -subj "/CN=webdm.empresa.local" -addext "subjectAltName=DNS:webdm.empresa.local,IP:192.168.1.50"
+sudo chmod 600 /etc/ssl/webdm/webdm.key
+```
+
+Luego:
+
+1. En `/etc/nginx/sites-available/webdm` usa los dos bloques comentados al final del archivo (`listen 443 ssl` y la redirección del 80). `sudo nginx -t && sudo systemctl reload nginx`.
+2. `sudo ufw allow 'Nginx Full'`.
+3. En `/srv/webdm/.env` agrega:
+   ```ini
+   DJANGO_HTTPS=true
+   DJANGO_CSRF_TRUSTED_ORIGINS=https://webdm.empresa.local,https://192.168.1.50
+   ```
+4. `sudo systemctl restart webdm`.
+
+Qué hace `DJANGO_HTTPS=true` en `config/settings.py`: `SECURE_PROXY_SSL_HEADER` le dice a Django que confíe en la cabecera `X-Forwarded-Proto` que pone Nginx (Django solo ve HTTP de Nginx hacia Gunicorn), y `SESSION_COOKIE_SECURE`/`CSRF_COOKIE_SECURE` hacen que las cookies solo viajen por HTTPS. `CSRF_TRUSTED_ORIGINS` es obligatorio en Django 4+ para aceptar formularios enviados desde `https://`.
+
+## 13. Actualizar WebDM
+
+Cuando se fusione un PR nuevo a `main`:
+
+```bash
+sudo /srv/webdm/scripts/actualizar.sh
+```
+
+Hace, en orden y deteniéndose al primer error:
+
+1. Respaldo (`respaldo.sh`).
+2. `git pull --ff-only origin main` (falla si alguien editó archivos a mano en el servidor; no se pierde nada).
+3. `pip install -r requirements.txt`.
+4. `migrate`.
+5. `collectstatic`.
+6. `check --deploy`.
+7. `systemctl restart webdm`.
+
+Como el reinicio es lo último, si algo falla antes el portal sigue funcionando con la versión anterior. La excepción es el paso 4: si una migración se aplicó y luego algo falla, restaura el respaldo del paso 1 (siguiente sección).
+
+## 14. Restaurar un respaldo
+
+```bash
+sudo systemctl stop webdm
+sudo -u postgres dropdb webdm
+sudo -u postgres createdb -O webdm -E UTF8 -T template0 webdm
+pg_restore -h localhost -U webdm -d webdm --no-owner --no-privileges /var/backups/webdm/webdm-20261201-0030.dump
+# Imágenes (si hace falta):
+sudo rm -rf /srv/webdm/media
+sudo tar -xzf /var/backups/webdm/media-20261201-0030.tar.gz -C /srv/webdm
+sudo chown -R webdm:webdm /srv/webdm/media
+sudo systemctl start webdm
+```
+
+## 15. Problemas comunes
+
+| Síntoma | Causa probable | Qué hacer |
+| --- | --- | --- |
+| **400 Bad Request** | Entraste con una IP o nombre que no está en `DJANGO_ALLOWED_HOSTS` | Agrégalo al `.env` y `sudo systemctl restart webdm`. `webdm.log` dice cuál fue. |
+| **502 Bad Gateway** | Gunicorn no está corriendo | `sudo systemctl status webdm` y `sudo journalctl -u webdm -n 50`. Suele ser un error en el `.env`. |
+| **Página sin estilos** | Faltó `collectstatic` o Nginx no puede leer `staticfiles` | Corre `collectstatic`; revisa `sudo chmod 755 /srv/webdm`. |
+| **413 Request Entity Too Large** | Falta `client_max_body_size 0` | Revisa el sitio de Nginx. |
+| **504 Gateway Timeout** en una importación | Tardó más de 5 minutos | Sube `timeout` en `deploy/gunicorn.conf.py` y `proxy_read_timeout` en Nginx. |
+| **403 CSRF** al enviar formularios en HTTPS | Falta `DJANGO_CSRF_TRUSTED_ORIGINS` | Paso 12, punto 3. |
+
+## 16. Pruebas que hice
+
+En un Ubuntu con PostgreSQL, Nginx y Gunicorn reales, usando estos mismos archivos:
+
+- Las 230 pruebas pasan con la configuración nueva.
+- Gunicorn arranca con `deploy/gunicorn.conf.py`; `/login/` responde 200 a través de Nginx y los estáticos (`/static/css/webdm.css`) también.
+- Un nombre de servidor no permitido responde 400 y queda registrado en `logs/webdm.log`.
+- `nginx -t` acepta `deploy/nginx-webdm.conf`.
+- `respaldo.sh` genera el `.dump` y `pg_restore -l` lo lee (37 tablas con datos).
+
+## 17. Lo que sigue
+
+- Tu respuesta a la propuesta de bitácoras (pantalla Bitácora para ADMIN y logins fallidos).
+- Acceso desde internet, cuando lo decidas (recomendado: Cloudflare Tunnel, sin abrir puertos del router).
