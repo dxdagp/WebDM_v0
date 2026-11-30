@@ -6,19 +6,19 @@ Supuestos de esta guía (cámbialos si tu caso es otro):
 
 | Dato | Supuesto |
 | --- | --- |
-| Sistema | Ubuntu Server 24.04 LTS, servidor solo para WebDM |
+| Sistema | Ubuntu Server 24.04 LTS, servidor solo para WebDM (confirmado por Dave) |
 | PostgreSQL | **18**, la misma versión que usas en Windows (ver paso 3) |
-| Dirección | `192.168.1.50` o `webdm.empresa.local` (ejemplos: pon los tuyos) |
-| HTTPS | No al inicio (HTTP en la intranet). El paso 12 explica cómo activarlo |
+| Dirección | `https://192.168.107.1` (Dave, 30-nov-2026). Confirma con TI que esa IP es del servidor: una IP terminada en `.1` suele ser la puerta de enlace (router) de la red |
+| HTTPS | **Sí**, dentro de la intranet (Dave, 30-nov-2026). Paso 9 |
 | Carpeta | `/srv/webdm`, con un usuario del sistema llamado `webdm` |
 
 ## 0. Cómo queda armado
 
 ```
 Navegador (PC de la intranet)
-   │  http://192.168.1.50
+   │  https://192.168.107.1
    ▼
-Nginx  (puerto 80)  ── /static/ ──► /srv/webdm/staticfiles  (CSS, JS, logos)
+Nginx  (puerto 443; el 80 redirige a https)  ── /static/ ──► /srv/webdm/staticfiles  (CSS, JS, logos)
    │  todo lo demás
    ▼
 Gunicorn (127.0.0.1:8000, varios procesos)  ◄── systemd lo arranca y lo vigila
@@ -35,7 +35,7 @@ Por qué tres programas y no solo `runserver`:
 
 - **`runserver`** es para desarrollo: atiende una petición a la vez, no se levanta solo si se cae, y Django mismo dice que no es seguro en producción.
 - **Gunicorn** ejecuta Django con varios procesos en paralelo.
-- **Nginx** es la puerta de entrada: recibe a los navegadores, sirve los archivos estáticos muy rápido y le pasa el resto a Gunicorn. Más adelante también hará el HTTPS.
+- **Nginx** es la puerta de entrada: recibe a los navegadores, sirve los archivos estáticos muy rápido y le pasa el resto a Gunicorn. También cifra la conexión (HTTPS).
 - **systemd** es el administrador de servicios de Ubuntu: arranca Gunicorn al encender el servidor y lo reinicia si falla.
 
 ## 1. Lo que cambió en el repositorio
@@ -92,7 +92,7 @@ Abre `http://localhost:8000`, entra normalmente y luego revisa que exista `logs\
 
 ## 2. Preparar Ubuntu
 
-Entra al servidor por SSH desde PowerShell (`ssh tu_usuario@192.168.1.50`) y ejecuta:
+Entra al servidor por SSH desde PowerShell (`ssh tu_usuario@192.168.107.1`) y ejecuta:
 
 ```bash
 sudo apt update && sudo apt upgrade -y
@@ -107,7 +107,7 @@ Firewall: solo dejamos entrar SSH (22) y HTTP (80).
 
 ```bash
 sudo ufw allow OpenSSH
-sudo ufw allow 'Nginx HTTP'      # cuando actives HTTPS: sudo ufw allow 'Nginx Full'
+sudo ufw allow 'Nginx Full'      # puertos 80 (redirige) y 443 (HTTPS)
 sudo ufw enable
 sudo ufw status
 ```
@@ -177,7 +177,9 @@ sudo -u webdm nano /srv/webdm/.env
 ```ini
 DJANGO_SECRET_KEY=pega-aquí-la-clave-generada
 DJANGO_DEBUG=false
-DJANGO_ALLOWED_HOSTS=192.168.1.50,webdm.empresa.local
+DJANGO_ALLOWED_HOSTS=192.168.107.1
+DJANGO_HTTPS=true
+DJANGO_CSRF_TRUSTED_ORIGINS=https://192.168.107.1
 DJANGO_TIME_ZONE=America/Mexico_City
 DJANGO_MEDIA_ROOT=/srv/webdm/media
 DJANGO_LOG_DIR=/srv/webdm/logs
@@ -194,6 +196,7 @@ sudo chmod 600 /srv/webdm/.env   # solo webdm puede leerlo (tiene contraseñas)
 ```
 
 - **`DJANGO_DEBUG=false`** es lo más importante: con `true` cualquier error enseña código y configuración.
+- **`DJANGO_HTTPS=true`** y **`DJANGO_CSRF_TRUSTED_ORIGINS`**: ver el paso 9.
 - **`DJANGO_ALLOWED_HOSTS`** lista la IP y/o el nombre con los que entran los usuarios. Si alguien entra con otro, Django responde 400 (Bad Request). Es una protección contra un ataque llamado "Host header injection".
 
 ## 6. Pasar los datos de Windows a Ubuntu
@@ -207,8 +210,8 @@ cd C:\proyectos\WebDM_v0
 # Respaldo de la base en formato "custom" (-Fc): comprimido, se restaura con pg_restore.
 & "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -h localhost -U webdm -Fc -f webdm.dump webdm
 # Copia el respaldo y la carpeta de imágenes al servidor (Windows 10/11 ya trae scp).
-scp webdm.dump tu_usuario@192.168.1.50:/tmp/
-scp -r media tu_usuario@192.168.1.50:/tmp/media
+scp webdm.dump tu_usuario@192.168.107.1:/tmp/
+scp -r media tu_usuario@192.168.107.1:/tmp/media
 ```
 
 Si en tu `.env` de Windows `DJANGO_MEDIA_ROOT` apunta a otra carpeta, copia esa en lugar de `media`.
@@ -249,7 +252,7 @@ sudo -u webdm .venv/bin/python manage.py check --deploy
 ```
 
 - **`collectstatic`** copia el CSS, JS y logos de todas las apps a `staticfiles/` para que Nginx los sirva. Con `DEBUG=False` Django ya no los sirve.
-- **`check --deploy`** revisa la configuración de producción. En HTTP vas a ver 4 avisos (`W004`, `W008`, `W012`, `W016`). Todos hablan de HTTPS y son normales mientras no lo actives. Con el paso 12 desaparecen `W012` y `W016`. `W008` lo resuelve Nginx (redirige a https) y `W004` (HSTS) lo dejamos apagado a propósito: en una intranet es fácil equivocarse con él y no se puede deshacer en los navegadores.
+- **`check --deploy`** revisa la configuración de producción. Con `DJANGO_HTTPS=true` quedan 2 avisos normales: `W008` (redirigir a https) lo resuelve Nginx, y `W004` (HSTS) lo dejamos apagado a propósito: en una intranet es fácil equivocarse con él y no se puede deshacer en los navegadores.
 
 Prueba Gunicorn a mano antes de crear el servicio:
 
@@ -270,20 +273,38 @@ sudo systemctl status webdm             # debe decir "active (running)"
 
 Lee `deploy/webdm.service`: cada renglón está comentado. Lo esencial es `User=webdm` (no corre como root), `WorkingDirectory=/srv/webdm` y `Restart=on-failure`.
 
-## 9. Nginx
+## 9. Certificado HTTPS y Nginx
 
-Edita primero `server_name` con tu IP y/o nombre (las mismas de `DJANGO_ALLOWED_HOSTS`):
+Con HTTPS la contraseña y los datos viajan cifrados por la red interna. Hace falta un certificado, de una de dos fuentes:
+
+- **De la CA interna de la empresa** (si TI tiene una, p. ej. con Active Directory). Es lo mejor: los navegadores de la empresa ya confían en ella y no sale ningún aviso. Pídele a TI un certificado para la IP `192.168.107.1` (y para el nombre, si después lo dan de alta en el DNS). Te entregan dos archivos: el certificado (`.crt`) y su llave privada (`.key`).
+- **Autofirmado** (mientras TI lo entrega, o si no hay CA interna). Funciona y cifra igual, pero cada navegador mostrará "La conexión no es privada" hasta que se instale el certificado en las PCs (TI puede hacerlo por directiva de grupo).
+
+Los dos van en la misma ruta, `/etc/ssl/webdm/`. Autofirmado, válido 3 años:
+
+```bash
+sudo mkdir -p /etc/ssl/webdm
+sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1095 \
+  -keyout /etc/ssl/webdm/webdm.key -out /etc/ssl/webdm/webdm.crt \
+  -subj "/CN=192.168.107.1" -addext "subjectAltName=IP:192.168.107.1"
+sudo chmod 600 /etc/ssl/webdm/webdm.key       # la llave privada solo la lee root
+```
+
+`subjectAltName=IP:...` es lo que el navegador compara con la dirección que escribiste; sin él, Chrome y Edge rechazan el certificado aunque el CN coincida. Si TI te da el suyo, cópialo encima con los mismos nombres (`webdm.crt`, `webdm.key`) y recarga Nginx.
+
+Ahora Nginx. `deploy/nginx-webdm.conf` ya trae la IP `192.168.107.1`, el bloque del puerto 443 con el certificado y el del puerto 80 que redirige a https:
 
 ```bash
 sudo cp /srv/webdm/deploy/nginx-webdm.conf /etc/nginx/sites-available/webdm
-sudo nano /etc/nginx/sites-available/webdm      # cambia server_name
 sudo ln -s /etc/nginx/sites-available/webdm /etc/nginx/sites-enabled/webdm
 sudo rm /etc/nginx/sites-enabled/default        # quita la página "Welcome to nginx"
 sudo nginx -t                                   # revisa la sintaxis
 sudo systemctl reload nginx
 ```
 
-Desde cualquier PC de la intranet abre `http://192.168.1.50`. Debe aparecer el login de WebDM con sus estilos y logos.
+Desde cualquier PC de la intranet abre `https://192.168.107.1` (y prueba también `http://192.168.107.1`: debe pasarte a https). Debe aparecer el login de WebDM con sus estilos y logos.
+
+Qué hacen las dos variables del `.env` (paso 5) en `config/settings.py`: `DJANGO_HTTPS=true` activa `SECURE_PROXY_SSL_HEADER`, que le dice a Django que confíe en la cabecera `X-Forwarded-Proto` que pone Nginx (entre Nginx y Gunicorn la conexión es HTTP dentro del mismo servidor), y `SESSION_COOKIE_SECURE`/`CSRF_COOKIE_SECURE`, que hacen que las cookies solo viajen por HTTPS. `DJANGO_CSRF_TRUSTED_ORIGINS` es obligatorio en Django 4+ para aceptar formularios enviados desde `https://`.
 
 `client_max_body_size 0` quita el límite de 1 MB que Nginx trae por omisión (importar el TXT del catálogo SAP, imágenes). `proxy_read_timeout 300s` da 5 minutos a las importaciones grandes, igual que el `timeout` de Gunicorn.
 
@@ -352,35 +373,15 @@ Cada semana `webdm.log` pasa a `webdm.log.1`, las viejas se comprimen y se guard
 | Job de vencimientos | `/srv/webdm/logs/vencimientos.log` | `tail /srv/webdm/logs/vencimientos.log` |
 | Respaldos | `/srv/webdm/logs/respaldo.log` | `tail /srv/webdm/logs/respaldo.log` |
 
-## 12. HTTPS en la intranet (opcional)
+## 12. Renovar el certificado
 
-En HTTP la contraseña viaja sin cifrar por la red interna. Para cifrarla necesitas un certificado:
-
-- **De la CA interna de tu empresa** (si TI tiene una, p. ej. con Active Directory): es lo mejor, los navegadores de la empresa ya confían en ella. Pide un certificado para `webdm.empresa.local`.
-- **Autofirmado**: funciona, pero cada navegador mostrará "La conexión no es privada" hasta que se acepte o se instale el certificado.
-
-Autofirmado, válido 3 años:
+El autofirmado del paso 9 dura 3 años; el de la CA interna, lo que diga TI. Para ver cuándo vence:
 
 ```bash
-sudo mkdir -p /etc/ssl/webdm
-sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1095 \
-  -keyout /etc/ssl/webdm/webdm.key -out /etc/ssl/webdm/webdm.crt \
-  -subj "/CN=webdm.empresa.local" -addext "subjectAltName=DNS:webdm.empresa.local,IP:192.168.1.50"
-sudo chmod 600 /etc/ssl/webdm/webdm.key
+sudo openssl x509 -in /etc/ssl/webdm/webdm.crt -noout -enddate
 ```
 
-Luego:
-
-1. En `/etc/nginx/sites-available/webdm` usa los dos bloques comentados al final del archivo (`listen 443 ssl` y la redirección del 80). `sudo nginx -t && sudo systemctl reload nginx`.
-2. `sudo ufw allow 'Nginx Full'`.
-3. En `/srv/webdm/.env` agrega:
-   ```ini
-   DJANGO_HTTPS=true
-   DJANGO_CSRF_TRUSTED_ORIGINS=https://webdm.empresa.local,https://192.168.1.50
-   ```
-4. `sudo systemctl restart webdm`.
-
-Qué hace `DJANGO_HTTPS=true` en `config/settings.py`: `SECURE_PROXY_SSL_HEADER` le dice a Django que confíe en la cabecera `X-Forwarded-Proto` que pone Nginx (Django solo ve HTTP de Nginx hacia Gunicorn), y `SESSION_COOKIE_SECURE`/`CSRF_COOKIE_SECURE` hacen que las cookies solo viajen por HTTPS. `CSRF_TRUSTED_ORIGINS` es obligatorio en Django 4+ para aceptar formularios enviados desde `https://`.
+Para renovarlo, repite el comando de creación (o copia el nuevo de TI) y `sudo systemctl reload nginx`.
 
 ## 13. Actualizar WebDM
 
@@ -424,7 +425,8 @@ sudo systemctl start webdm
 | **Página sin estilos** | Faltó `collectstatic` o Nginx no puede leer `staticfiles` | Corre `collectstatic`; revisa `sudo chmod 755 /srv/webdm`. |
 | **413 Request Entity Too Large** | Falta `client_max_body_size 0` | Revisa el sitio de Nginx. |
 | **504 Gateway Timeout** en una importación | Tardó más de 5 minutos | Sube `timeout` en `deploy/gunicorn.conf.py` y `proxy_read_timeout` en Nginx. |
-| **403 CSRF** al enviar formularios en HTTPS | Falta `DJANGO_CSRF_TRUSTED_ORIGINS` | Paso 12, punto 3. |
+| **403 CSRF** al enviar formularios | Falta `DJANGO_CSRF_TRUSTED_ORIGINS` o no coincide con la dirección | Paso 5. |
+| **"La conexión no es privada"** | Certificado autofirmado no instalado en la PC | Paso 9: certificado de la CA interna o instalar el autofirmado en las PCs. |
 
 ## 16. Pruebas que hice
 
