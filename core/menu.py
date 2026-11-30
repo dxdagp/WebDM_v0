@@ -20,8 +20,11 @@ OPCIONES = [
     ("Materiales", "Ampliar a Centro", "solicitudes:nueva_ampl", {"SOL_MAT", "VAL_MAT"}),
     ("Materiales", "Modificar materiales", ("solicitudes:nueva_mod", "materiales"), {"SOL_MAT", "VAL_MAT"}),
     ("Materiales", "Bloquear / desbloquear", "solicitudes:nueva_stat", {"SOL_MAT", "VAL_MAT"}),
+    # Modificación masiva directa al catálogo, sin flujo (Dave, 30-nov-2026): solo DM y ADMIN.
+    ("Materiales", "Modificación masiva", "catalogo_sap:masiva_materiales", {"DM", "ADMIN"}),
     ("Servicios", "Crear servicios", "solicitudes:nueva_aser", {"SOL_MAT", "VAL_MAT"}),
     ("Servicios", "Modificar servicios", ("solicitudes:nueva_mod", "servicios"), {"SOL_MAT", "VAL_MAT"}),
+    ("Servicios", "Modificación masiva", "catalogo_sap:masiva_servicios", {"DM", "ADMIN"}),
     ("Consulta", "Catálogo de materiales", "catalogo_sap:consulta", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN"}),
     ("Consulta", "Catálogo de servicios", "catalogo_sap:servicios", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN"}),
     ("Administración", "Usuarios, roles y catálogos", "admin:index", {"ADMIN"}),
