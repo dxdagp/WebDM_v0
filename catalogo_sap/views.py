@@ -228,3 +228,40 @@ def importacion(request, pk):
     imp = get_object_or_404(Importacion.objects.select_related("usuario"), pk=pk)
     errores = Paginator(imp.detalle_errores.all(), 100).get_page(request.GET.get("pagina"))
     return render(request, "catalogo_sap/importacion.html", {"imp": imp, "errores": errores})
+
+
+@login_required
+def masiva(request, catalogo):
+    """Modificación masiva directa al catálogo (solo DM y ADMIN; pedido de Dave, 30-nov-2026).
+
+    GET  → la pantalla para pegar la tabla o subir el .txt.
+    POST → revisa todo; si hay errores muestra SOLO los errores y no cambia nada. Si no hay,
+           aplica todo y muestra cuántos cambios se hicieron, con el TXT para descargar.
+    """
+    from . import masiva as m
+
+    if not puede_importar(request.user):
+        raise PermissionDenied("La modificación masiva es solo para DM y ADMIN.")
+    contexto = {"catalogo": catalogo, "es_servicios": catalogo == "servicios", "columnas": m.columnas(catalogo),
+                "nombre_txt": m.NOMBRE_TXT[catalogo], "max_renglones": m.MAX_RENGLONES}
+    if request.method == "POST":
+        texto = request.POST.get("tabla", "")
+        archivo = request.FILES.get("archivo")
+        if archivo:
+            crudo = archivo.read()
+            try:
+                texto = crudo.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                texto = crudo.decode("cp1252", errors="replace")  # .txt guardado desde Excel en Windows
+        contexto["tabla"] = request.POST.get("tabla", "")
+        try:
+            resultado = m.revisar(texto, catalogo)
+        except m.ArchivoInvalido as e:
+            messages.error(request, f"No se aplicó nada: {e}")
+        else:
+            contexto["resultado"] = resultado
+            if not resultado.errores and resultado.cambios:
+                contexto["aplicados"] = m.aplicar(resultado, request.user)
+                contexto["txt"] = m.texto_txt(resultado, catalogo)
+                contexto["tabla"] = ""
+    return render(request, "catalogo_sap/masiva.html", contexto)

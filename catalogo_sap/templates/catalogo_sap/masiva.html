@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block titulo %}Modificación masiva de {{ catalogo }} · WebDM{% endblock %}
+{% block contenido %}
+<div class="mb-3">
+  <div class="text-secondary small">{% if es_servicios %}Servicios{% else %}Materiales{% endif %} / Modificación masiva</div>
+  <h1 class="h4 fw-bold mb-0">Modificación masiva de {{ catalogo }}</h1>
+  <div class="text-secondary small">Cambia el catálogo de WebDM directo, sin solicitud. Cada cambio queda en el Historial del {% if es_servicios %}servicio{% else %}material{% endif %}.</div>
+</div>
+
+{% if aplicados %}
+<div class="alert alert-success d-flex flex-wrap align-items-center gap-3">
+  <span><strong>{{ aplicados }}</strong> cambio(s) aplicado(s) al catálogo{% if resultado.sin_cambio %} · {{ resultado.sin_cambio }} dato(s) ya tenían ese valor{% endif %}.</span>
+  <a class="btn btn-sm btn-outline-success" download="{{ nombre_txt }}" href="data:text/plain;charset=utf-8,{{ txt|urlencode:'' }}">Descargar {{ nombre_txt }}</a>
+</div>
+{% elif resultado and not resultado.errores %}
+<div class="alert alert-info">No hubo nada que cambiar: los {{ resultado.sin_cambio }} dato(s) ya tienen ese valor en el catálogo.</div>
+{% endif %}
+
+{% if resultado.errores %}
+<div class="alert alert-danger mb-2">No se aplicó nada: {{ resultado.errores|length }} error(es). Corrígelos y vuelve a ejecutar.</div>
+<div class="wd-tabla-caja mb-4">
+  <table class="table table-sm mb-0 align-middle">
+    <thead><tr><th>Línea</th><th>{{ columnas.0 }}</th><th>Error</th></tr></thead>
+    <tbody>
+    {% for linea, codigo, mensaje in resultado.errores %}
+      <tr><td>{{ linea }}</td><td>{{ codigo|default:"—" }}</td><td class="wd-libre">{{ mensaje }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<section class="wd-ficha mb-4">
+  <form method="post" enctype="multipart/form-data"
+        onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Ejecutando…';">
+    {% csrf_token %}
+    <label class="form-label fw-semibold" for="tabla">Pega la tabla desde Excel (con encabezado)</label>
+    <textarea class="form-control font-monospace mb-2" id="tabla" name="tabla" rows="10" wrap="off"
+              placeholder="{{ columnas|join:'	' }}">{{ tabla }}</textarea>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <span class="text-secondary small">o sube un .txt:</span>
+      <input class="form-control form-control-sm w-auto" type="file" name="archivo" accept=".txt,.tsv,text/plain">
+      <button class="btn btn-primary ms-auto">Ejecutar</button>
+    </div>
+  </form>
+  <div class="small text-secondary mt-3">
+    <p class="mb-1"><strong>Columnas</strong> (separadas por tabulador, en cualquier orden; las que no uses se pueden quitar): <code>{{ columnas|join:" · " }}</code>. Es el mismo formato que {{ nombre_txt }}.</p>
+    {% if not es_servicios %}<p class="mb-1">Grupo de compras, Almacén y CeBe son por Centro y necesitan la columna Centro. Los demás datos son del material y no usan el Centro.</p>{% endif %}
+    <p class="mb-1"><strong>Celda vacía = no se toca.</strong> Los textos se pasan a mayúsculas sin acentos (la Ñ se queda) y cada valor se valida igual que en la modificación por solicitud.</p>
+    <p class="mb-0">Si hay un solo error no se aplica nada. Status y Petición de borrado no se cambian aquí. Máximo {{ max_renglones }} renglones.</p>
+  </div>
+</section>
+{% endblock %}
