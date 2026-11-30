@@ -23,7 +23,12 @@ PGPASSWORD=$(leer_env DB_PASSWORD); export PGPASSWORD
 
 mkdir -p "$DESTINO" logs
 FECHA=$(date +%Y%m%d-%H%M)
-echo "==== $(date) respaldo $FECHA" >> logs/respaldo.log
+LOG=logs/respaldo.log
+echo "==== $(date) respaldo $FECHA" >> "$LOG"
+# Todo lo que escriban los comandos (incluidos los mensajes de error) va también a la bitácora.
+exec >> "$LOG" 2>&1
+# Al salir: si algo falló (set -e detiene el script), deja un renglón ERROR claro.
+trap 'c=$?; if [ $c -ne 0 ]; then echo "ERROR respaldo $FECHA (código $c): revisa los mensajes de arriba"; fi' EXIT
 
 # 1) Base de datos. -Fc = formato custom: comprimido y permite restaurar tablas sueltas.
 pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -Fc -f "$DESTINO/webdm-$FECHA.dump" "$DB_NAME"
@@ -36,4 +41,5 @@ fi
 # 3) Limpieza: borra respaldos de más de DIAS días.
 find "$DESTINO" -maxdepth 1 \( -name 'webdm-*.dump' -o -name 'media-*.tar.gz' \) -mtime +"$DIAS" -delete
 
-ls -lh "$DESTINO" | tail -n 4 >> logs/respaldo.log
+ls -lh "$DESTINO"/*"$FECHA"*
+echo "OK respaldo $FECHA"

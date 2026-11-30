@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 # Todo lo de Python y git corre como el usuario webdm, dueño de /srv/webdm.
 como_webdm() { sudo -u webdm "$@"; }
 
-echo "1/7 Respaldo previo de la base de datos e imágenes..."
+echo "1/7 Respaldo previo de la base de datos e imágenes (detalle en logs/respaldo.log)..."
 como_webdm scripts/respaldo.sh
 
 echo "2/7 Descargando cambios de GitHub (rama main)..."

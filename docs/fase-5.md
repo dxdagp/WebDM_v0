@@ -304,7 +304,7 @@ sudo -u webdm /srv/webdm/scripts/vencimientos.sh
 tail /srv/webdm/logs/vencimientos.log
 ```
 
-- `respaldo.sh` corre a las **00:30**: deja `webdm-AAAAMMDD-HHMM.dump` (base) y `media-AAAAMMDD-HHMM.tar.gz` (imágenes), y borra los de más de 14 días. Lee la contraseña del `.env` sin ejecutarlo.
+- `respaldo.sh` corre a las **00:30**: deja `webdm-AAAAMMDD-HHMM.dump` (base) y `media-AAAAMMDD-HHMM.tar.gz` (imágenes), y borra los de más de 14 días. Lee la contraseña del `.env` sin ejecutarlo. Cada corrida termina en `logs/respaldo.log` con un renglón `OK respaldo …` o `ERROR respaldo …` con el mensaje del error justo arriba (contraseña mala, disco lleno, etc.).
 - `vencimientos.sh` corre a la **1:00**, como en Windows (fase 4f). Va después del respaldo a propósito: si el job hiciera algo inesperado, el respaldo de esa noche está justo antes.
 
 **Importante:** un respaldo en el mismo disco no sirve si el disco falla. Copia `/var/backups/webdm` a otra máquina o carpeta de red con regularidad (por ejemplo, con `rsync` o WinSCP desde Windows).
