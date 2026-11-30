@@ -20,7 +20,7 @@ class Base(TestCase):
         cls.val = crear_usuario("val", "VAL_MAT", centros=[c["mttu"], c["meix"]])
         cls.dm = crear_usuario("dm", "DM", centros=[c["mttu"], c["meix"]])
         cls.material = MaterialSAP.objects.create(codigo="310001", descripcion="BALATA", tipo_material="ZRA",
-                                                  origen="IMPORT", creado_por=cls.dm)
+                                                  no_parte_original="ABC-9", origen="IMPORT", creado_por=cls.dm)
         # Bloqueado en MTTU, desbloqueado en MEIX.
         cls.en_mttu = MaterialCentro.objects.create(material=cls.material, centro=c["mttu"], status="ZB")
         cls.en_meix = MaterialCentro.objects.create(material=cls.material, centro=c["meix"])
@@ -120,7 +120,12 @@ class DatosMaestrosTests(Base):
         self.client.force_login(self.dm)
         r = self.client.get(reverse("solicitudes:pendientes") + "?tab=dm")
         self.assertContains(r, "Desbloquear 310001 · BALATA")
-        self.assertContains(r, "Status «vacío» → «ZB»")
+        self.assertContains(r, "(Status vacío → ZB)")
+        self.assertNotContains(r, "Status «")  # el No. Parte ya no lleva el texto del status (reporte de Dave)
+        self.client.force_login(self.val)
+        flujo.aplicar(self.dm, "devolver_a_validacion", self.ids, "REVISAR")
+        r = self.client.get(reverse("solicitudes:pendientes") + "?tab=val")
+        self.assertContains(r, "<td>ABC-9</td>", html=False)
         r = self.client.get(reverse("solicitudes:detalle", args=[self.s.pk]))
         self.assertContains(r, "DESCONTINUADO")
 

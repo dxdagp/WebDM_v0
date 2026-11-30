@@ -78,10 +78,10 @@
             <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Ampliar {{ p.ampliacion.codigo_sap }} · {{ p.ampliacion.material.descripcion }}</a></td>
             <td>—</td><td>—</td><td>desde {{ p.ampliacion.centro_origen.codigo|default:"—" }}</td>
           {% elif p.solicitud.flujo == "STAT_ZRA" %}
-            {# Bloqueo / desbloqueo: material, movimiento y el status que queda. #}
-            {% with d=p.cambio_status %}
-            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ d.get_movimiento_display }} {{ d.codigo_sap }} · {{ d.material.descripcion }}</a></td>
-            <td>—</td><td>—</td><td>Status «{{ d.status_actual|default:"vacío" }}» → «{{ d.status_nuevo|default:"vacío" }}»</td>
+            {# Bloqueo / desbloqueo: material, movimiento y el status que queda; las demás columnas, del material. #}
+            {% with d=p.cambio_status m=p.cambio_status.material %}
+            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ d.get_movimiento_display }} {{ d.codigo_sap }} · {{ m.descripcion }} (Status {{ d.status_actual|default:"vacío" }} → {{ d.status_nuevo|default:"vacío" }})</a></td>
+            <td>{{ m.umb|default:"—" }}</td><td>{{ m.grupo_articulos|default:"—" }}</td><td>{{ m.no_parte_original|default:"—" }}</td>
             {% endwith %}
           {% elif p.solicitud.flujo == "ASER_ZSA" %}
             {# Alta de servicio: sin Centro ni No. Parte. #}
