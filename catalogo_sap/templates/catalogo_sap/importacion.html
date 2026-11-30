@@ -8,6 +8,10 @@
 </div>
 <div class="d-flex gap-3 mb-4">
   <div class="wd-ficha"><div class="text-secondary small">Importados</div><div class="h3 fw-bold mb-0">{{ imp.importados }}</div></div>
+  {% if imp.actualizados or imp.sin_cambios %}
+  <div class="wd-ficha"><div class="text-secondary small">Actualizados (Status / borrado)</div><div class="h3 fw-bold mb-0">{{ imp.actualizados }}</div></div>
+  <div class="wd-ficha"><div class="text-secondary small">Ya existían, sin cambios</div><div class="h3 fw-bold mb-0">{{ imp.sin_cambios }}</div></div>
+  {% endif %}
   <div class="wd-ficha"><div class="text-secondary small">Con error</div><div class="h3 fw-bold mb-0{% if imp.errores %} text-danger{% endif %}">{{ imp.errores }}</div></div>
 </div>
 {% if imp.errores %}

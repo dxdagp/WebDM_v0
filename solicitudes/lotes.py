@@ -1,13 +1,13 @@
 """Datos Maestros atiende desde su bandeja las partidas que van a SAP por TXT (pedido de Dave).
 
-Son las ampliaciones (AMPL_ZRA) y las modificaciones (MOD_ZRA y MOD_ZSA). Las tres se atienden
+Son las ampliaciones (AMPL_ZRA), las modificaciones (MOD_ZRA y MOD_ZSA) y los bloqueos / desbloqueos (STAT_ZRA). Se atienden
 igual: DM marca partidas de uno o varios folios y
 
 - Exporta un solo TXT con todo lo marcado (no cambia nada; se puede repetir),
 - Excluye con motivo (flujo.aplicar "excluir"), o
 - Finaliza: cada flujo escribe en el catálogo lo suyo y las partidas pasan a TERMINADA.
 
-Un TXT es de un solo tipo: Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt y Alta_Ser.txt tienen columnas distintas.
+Un TXT es de un solo tipo: Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt y Alta_Ser.txt tienen columnas distintas.
 
 Las altas de servicios (ASER_ZSA, fase 4e) también se exportan desde aquí (Alta_Ser.txt, con el Código
 SAP que DM escribió en su renglón), pero se terminan como las altas de materiales: con el código.
@@ -15,11 +15,11 @@ SAP que DM escribió en su renglón), pero se terminan como las altas de materia
 
 from django.db import transaction
 
-from . import alcance, alta_servicio, ampliacion, modificacion
+from . import alcance, alta_servicio, ampliacion, cambio_status, modificacion
 from .models import Flujo, Partida
 
 E = Partida.Estado
-FLUJOS = (Flujo.AMPL_ZRA, Flujo.MOD_ZRA, Flujo.MOD_ZSA)  # se finalizan con "Finalizar seleccionadas"
+FLUJOS = (Flujo.AMPL_ZRA, Flujo.MOD_ZRA, Flujo.MOD_ZSA, Flujo.STAT_ZRA)  # se finalizan con "Finalizar seleccionadas"
 EXPORTAN = (*FLUJOS, Flujo.ASER_ZSA)  # tienen TXT
 
 
@@ -39,13 +39,14 @@ def seleccion(usuario, ids, flujos=EXPORTAN):
         pendientes(usuario, flujos).filter(pk__in=ids).select_related(
             "solicitud", "centro", "ampliacion__material", "ampliacion__centro_origen", "ampliacion__almacen_destino",
             "ampliacion__almacen_modelo", "ampliacion__planificador", "ampliacion__grupo_compras", "modificacion__material",
-            "servicio__umb", "servicio__grupo_articulos", "servicio__tipo_servicio",
+            "servicio__umb", "servicio__grupo_articulos", "servicio__tipo_servicio", "cambio_status__material",
         ).order_by("solicitud__folio", "numero")
     )
     if len(partidas) != len(ids):
         sobran = Partida.objects.filter(pk__in=ids - {p.pk for p in partidas}).select_related("solicitud")
         nombres = ", ".join(f"{x.solicitud.folio or 'borrador'}/{x.numero}" for x in sobran[:5])
-        que = "se exportan o finalizan ampliaciones y modificaciones" if flujos == FLUJOS else "se exportan ampliaciones, modificaciones y altas de servicios"
+        que = ("se exportan o finalizan ampliaciones, modificaciones y bloqueos / desbloqueos" if flujos == FLUJOS
+               else "se exportan ampliaciones, modificaciones, bloqueos / desbloqueos y altas de servicios")
         raise AccionNoPermitida(f"Solo {que} en Datos Maestros. Quita de la selección: {nombres}.")
     return partidas
 
@@ -65,6 +66,8 @@ def exportar(usuario, ids, codigos=None):
         return alta_servicio.NOMBRE_TXT, alta_servicio.texto_txt(partidas, codigos or {})
     if tipo == Flujo.AMPL_ZRA:
         return ampliacion.NOMBRE_TXT, ampliacion.texto_txt(partidas)
+    if tipo == Flujo.STAT_ZRA:
+        return cambio_status.NOMBRE_TXT, cambio_status.texto_txt(partidas)
     return modificacion.NOMBRE_TXT[tipo], modificacion.texto_txt(partidas, tipo)
 
 
@@ -79,10 +82,10 @@ def finalizar(usuario, ids):
     # SELECT … FOR UPDATE de las partidas (solo de su tabla: of=("self",)), y se vuelven a leer ya bloqueadas.
     bloqueadas = [p.pk for p in Partida.objects.select_for_update(of=("self",)).filter(pk__in=ids).order_by("pk")]
     partidas = seleccion(usuario, bloqueadas, FLUJOS)
-    ampl = [p for p in partidas if p.solicitud.flujo == Flujo.AMPL_ZRA]
-    mod = [p for p in partidas if p.solicitud.flujo != Flujo.AMPL_ZRA]
-    ampliacion.finalizar_partidas(usuario, ampl)
-    modificacion.finalizar_partidas(usuario, mod)
+    de = lambda *flujos: [p for p in partidas if p.solicitud.flujo in flujos]  # noqa: E731
+    ampliacion.finalizar_partidas(usuario, de(Flujo.AMPL_ZRA))
+    modificacion.finalizar_partidas(usuario, de(Flujo.MOD_ZRA, Flujo.MOD_ZSA))
+    cambio_status.finalizar_partidas(usuario, de(Flujo.STAT_ZRA))
     for cabecera in {p.solicitud_id: p.solicitud for p in partidas}.values():
         actualizar_cabecera(cabecera, usuario)  # cada folio pasa a TERMINADA si ya no le queda nada
     return len(partidas)

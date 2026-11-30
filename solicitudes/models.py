@@ -6,6 +6,7 @@ Estructura:
       └── Partida (10, 20, 30…: estado propio, Centro)
             ├── un detalle según el flujo: DetalleAlta | DetalleAmpliacion
             │                              | DetalleModificacion | DetalleServicio
+            │                              | DetalleCambioStatus
             ├── ImagenPartida (1 a 3, solo altas de material)
             └── Evento (bitácora: envíos, aprobaciones, devoluciones…)
 
@@ -23,13 +24,14 @@ from catalogo_sap.models import validar_codigo_sap
 
 
 class Flujo(models.TextChoices):
-    """Los cinco flujos del MVP. El valor es también el prefijo del folio."""
+    """Los flujos de WebDM. El valor es también el prefijo del folio."""
 
     AMAT_ZRA = "AMAT_ZRA", "Alta de refacciones automotrices"
     AMPL_ZRA = "AMPL_ZRA", "Ampliación de material a Centro"
     MOD_ZRA = "MOD_ZRA", "Modificación de materiales"
     ASER_ZSA = "ASER_ZSA", "Alta de servicios automotrices"
     MOD_ZSA = "MOD_ZSA", "Modificación de servicios"
+    STAT_ZRA = "STAT_ZRA", "Bloqueo / desbloqueo de materiales"
 
 
 class Solicitud(models.Model):
@@ -88,7 +90,7 @@ class Partida(models.Model):
         EN_DM = "EN_DM", "En Datos Maestros"
         TERMINADA = "TERMINADA", "Terminada"
         CANCELADA = "CANCELADA", "Cancelada"
-        EXCLUIDA = "EXCLUIDA", "Excluida"  # solo AMPL_ZRA
+        EXCLUIDA = "EXCLUIDA", "Excluida"  # flujos que DM manda a SAP por TXT (AMPL, MOD, DESB)
 
     solicitud = models.ForeignKey(Solicitud, on_delete=models.CASCADE, related_name="partidas")
     numero = models.PositiveIntegerField("número de partida")
@@ -226,6 +228,39 @@ class DetalleServicio(models.Model):
     class Meta:
         verbose_name = "detalle de alta de servicio"
         verbose_name_plural = "detalles de alta de servicio"
+
+
+class DetalleCambioStatus(models.Model):
+    """STAT_ZRA (pedido de Dave, 30-nov-2026): bloquear (vacío → ZB) o desbloquear (ZB → vacío)
+    un material en un Centro.
+
+    El Centro es `partida.centro`, como en AMPL: así las bandejas y los Centros autorizados
+    funcionan sin cambios. Al finalizar, DM escribe el status nuevo en el catálogo de materiales.
+    """
+
+    class Movimiento(models.TextChoices):
+        BLOQUEAR = "BLOQUEAR", "Bloquear"
+        DESBLOQUEAR = "DESBLOQUEAR", "Desbloquear"
+
+    # El status que queda en el catálogo con cada movimiento.
+    STATUS_NUEVO = {Movimiento.BLOQUEAR: "ZB", Movimiento.DESBLOQUEAR: ""}
+
+    partida = models.OneToOneField(Partida, on_delete=models.CASCADE, primary_key=True, related_name="cambio_status")
+    # Lo que escribió el usuario; `material` es el del catálogo que le corresponde (igual que en AMPL y MOD).
+    codigo_sap = models.CharField("Código SAP", max_length=6, blank=True)
+    material = models.ForeignKey("catalogo_sap.MaterialSAP", on_delete=models.PROTECT, null=True, blank=True)
+    # Foto del status al capturar, para que VAL_MAT y DM vean qué se pidió aunque el catálogo cambie después.
+    movimiento = models.CharField(max_length=11, choices=Movimiento.choices, blank=True)
+    status_actual = models.CharField("status actual", max_length=2, blank=True)
+    motivo = models.CharField("motivo", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "detalle de bloqueo / desbloqueo"
+        verbose_name_plural = "detalles de bloqueo / desbloqueo"
+
+    @property
+    def status_nuevo(self):
+        return self.STATUS_NUEVO.get(self.movimiento, "")
 
 
 class ImagenPartida(models.Model):

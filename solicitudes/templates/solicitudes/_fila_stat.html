@@ -1,0 +1,14 @@
+{# Un renglón de la tabla STAT_ZRA (captura y corrección): Descripción (automática), Material, Centro, Movimiento, #}
+{# Status actual y Status nuevo (automáticos) y Motivo. #}
+<tr class="wd-fila">
+  {% include "solicitudes/_celda.html" with campo=form.numero clase="auto" %}
+  <td class="auto" data-auto="descripcion">—</td>
+  {% include "solicitudes/_celda.html" with campo=form.codigo_sap %}
+  {% include "solicitudes/_celda.html" with campo=form.centro %}
+  <td class="auto" data-auto="status_actual">—</td>
+  {% include "solicitudes/_celda.html" with campo=form.movimiento %}
+  <td class="auto" data-auto="status_nuevo">—</td>
+  {% include "solicitudes/_celda.html" with campo=form.motivo %}
+  <td class="auto">{% if form.pid %}{{ form.pid }}{% endif %}<span class="wd-estado">{{ form.estado_partida|default:"BORRADOR" }}</span></td>
+  {% if not correccion %}<td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td>{% endif %}
+</tr>

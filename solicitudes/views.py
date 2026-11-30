@@ -15,7 +15,8 @@ from django.views.decorators.http import require_POST
 from catalogo_sap.models import MaterialCentro, MaterialSAP
 from catalogos.models import Almacen, CategoriaValoracion, Centro, GrupoCompras, Planificador
 
-from . import alcance, alta_servicio, ampliacion, bandejas, duplicados, flujo, imagenes, lotes, modificacion, servicios
+from . import (alcance, alta_servicio, ampliacion, bandejas, cambio_status, duplicados, flujo, imagenes, lotes, modificacion,
+               servicios)
 from .forms import CorreccionFormSet, PartidaCorreccionForm, PartidasFormSet
 from .models import DetalleAlta, Flujo, ImagenPartida, Partida, Solicitud
 
@@ -163,7 +164,7 @@ def detalle(request, pk):
             "partidas__alta", "partidas__centro", "partidas__ampliacion__material", "partidas__ampliacion__centro_origen",
             "partidas__ampliacion__almacen_destino", "partidas__ampliacion__almacen_modelo",
             "partidas__ampliacion__planificador", "partidas__ampliacion__grupo_compras",
-            "partidas__modificacion__material", "partidas__servicio__umb", "partidas__servicio__tipo_servicio", "partidas__servicio__grupo_articulos",
+            "partidas__modificacion__material", "partidas__cambio_status__material", "partidas__servicio__umb", "partidas__servicio__tipo_servicio", "partidas__servicio__grupo_articulos",
         ), pk=pk
     )
     if not puede_ver(request.user, solicitud):
@@ -208,7 +209,8 @@ def pendientes(request):
         # AMPL no tiene descripción propia: se busca en la del material y en su código.
         partidas = partidas.filter(Q(alta__descripcion__icontains=t) | Q(ampliacion__material__descripcion__icontains=t)
                                    | Q(ampliacion__codigo_sap__startswith=t) | Q(servicio__descripcion__icontains=t)
-                                   | Q(modificacion__codigo_sap__startswith=t) | Q(modificacion__material__descripcion__icontains=t))
+                                   | Q(modificacion__codigo_sap__startswith=t) | Q(modificacion__material__descripcion__icontains=t)
+                                   | Q(cambio_status__codigo_sap__startswith=t) | Q(cambio_status__material__descripcion__icontains=t))
 
     # Motivos escritos antes de un error (ver accion_en_bloque): se muestran de nuevo una sola vez.
     capturados = request.session.pop("motivos_bandeja", {})
@@ -354,13 +356,16 @@ def corregir_codigo(request, pk):
 @login_required
 def corregir(request, pk):
     """Tabla tipo Excel con solo las partidas que el usuario puede corregir ahora."""
-    solicitud = get_object_or_404(Solicitud, pk=pk, flujo__in=[Flujo.AMAT_ZRA, Flujo.AMPL_ZRA, Flujo.MOD_ZRA, Flujo.MOD_ZSA, Flujo.ASER_ZSA])
-    editables = list(servicios.partidas_editables(request.user, solicitud).select_related("alta", "ampliacion", "modificacion", "servicio"))
+    solicitud = get_object_or_404(Solicitud, pk=pk)
+    editables = list(servicios.partidas_editables(request.user, solicitud).select_related(
+        "alta", "ampliacion", "modificacion", "servicio", "cambio_status"))
     if not editables:
         messages.error(request, "No tienes partidas de esta solicitud para corregir.")
         return redirect("solicitudes:detalle", pk=solicitud.pk)
     if solicitud.flujo == Flujo.AMPL_ZRA:
         return _corregir_ampl(request, solicitud, editables)
+    if solicitud.flujo == Flujo.STAT_ZRA:
+        return _corregir_stat(request, solicitud, editables)
     if solicitud.flujo in modificacion.FLUJOS:
         return _corregir_mod(request, solicitud, editables)
     if solicitud.flujo == Flujo.ASER_ZSA:
@@ -1076,3 +1081,105 @@ def ampliacion_dm(request, pk):
         "renglones": [(p, ampliacion.renglon_txt(p)) for p in partidas],
         "excluidas": solicitud.partidas.filter(estado=Partida.Estado.EXCLUIDA).select_related("ampliacion", "centro"),
     })
+
+
+# --- STAT_ZRA: bloqueo / desbloqueo de materiales (pedido de Dave, 30-nov-2026) ------------------------
+
+
+@login_required
+def material_stat(request):
+    """JSON para la captura DESB: descripción del material y su Status en cada Centro donde existe."""
+    material = cambio_status.material_de(request.GET.get("codigo", "").strip())
+    if material is None:
+        return JsonResponse({"existe": False})
+    # SELECT centro_id, status FROM catalogo_sap_materialcentro WHERE material_id = %s
+    status = {str(c): st for c, st in MaterialCentro.objects.filter(material=material).values_list("centro_id", "status")}
+    return JsonResponse({"existe": True, "descripcion": material.descripcion, "status": status})
+
+
+def _contexto_stat(solicitud, formset, centros, **extra):
+    return {"solicitud": solicitud, "formset": formset, "url_material": reverse("solicitudes:material_stat"),
+            "sin_centros": not centros.exists(), **extra}
+
+
+@login_required
+def capturar_stat(request, pk=None):
+    """Nueva solicitud STAT_ZRA o edición de un borrador propio. Mismo manejo que AMPL_ZRA."""
+    if not servicios.puede_capturar(request.user):
+        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    solicitud = None
+    if pk:
+        solicitud = get_object_or_404(Solicitud, pk=pk, flujo=Flujo.STAT_ZRA, solicitante=request.user)
+        if solicitud.estado != Solicitud.Estado.BORRADOR:
+            return redirect("solicitudes:detalle", pk=solicitud.pk)
+    centros = request.user.centros.filter(activo=True)
+
+    if request.method == "POST":
+        formset = cambio_status.CambioStatusFormSet(request.POST, centros=centros, solicitud=solicitud)
+        accion = request.POST.get("accion")
+        if accion == "eliminar" or (formset.is_valid() and not formset.renglones and accion not in ("enviar", "validar")):
+            if solicitud is not None:
+                servicios.eliminar_borrador(solicitud)
+                messages.success(request, "Borrador eliminado.")
+            else:
+                messages.info(request, "No había partidas; no se guardó nada.")
+            return redirect("solicitudes:mis_solicitudes")
+        # Enter, Guardar borrador y Enviar: primero se guarda el borrador y luego se revisa como para enviar.
+        elif not formset.is_valid():
+            messages.error(request, "Hay valores inválidos; no se guardó nada. Corrige las celdas marcadas.")
+        elif not formset.renglones:
+            messages.error(request, "Agrega al menos una partida antes de enviar.")
+        else:
+            solicitud = cambio_status.guardar_borrador(request.user, formset, solicitud)
+            formset.solicitud = solicitud
+            listo = formset.validar_para_envio()
+            if listo and accion == "enviar":
+                solicitud = cambio_status.enviar(request.user, formset, solicitud)
+                messages.success(request, f"Solicitud enviada con folio {solicitud.folio}.")
+                return redirect("solicitudes:detalle", pk=solicitud.pk)
+            if listo:
+                messages.success(request, "Borrador guardado. Todo está correcto: ya puedes enviar.")
+                return redirect("solicitudes:editar_stat", pk=solicitud.pk)
+            no_envio = "; no se envió" if accion == "enviar" else ""
+            messages.error(request, f"Borrador guardado{no_envio}. Hay celdas por corregir antes de enviar (marcadas en rojo).")
+    else:
+        iniciales = cambio_status.filas_iniciales(solicitud) if solicitud else [{"numero": n} for n in range(10, 60, 10)]
+        formset = cambio_status.CambioStatusFormSet(initial=iniciales, centros=centros, solicitud=solicitud)
+
+    return render(request, "solicitudes/capturar_stat.html", _contexto_stat(solicitud, formset, centros))
+
+
+def _corregir_stat(request, solicitud, editables):
+    """Corregir partidas DESB devueltas o en validación: la misma tabla, con el id de cada partida."""
+    centros = request.user.centros.filter(activo=True)
+    es_solicitante = solicitud.solicitante_id == request.user.pk
+    puede_reenviar = es_solicitante and any(p.estado == Partida.Estado.DEVUELTA_SOL for p in editables)
+    iniciales = [{"pid": p.pk, **cambio_status.fila(p)} for p in editables]
+    if request.method == "POST":
+        formset = cambio_status.CambioStatusCorreccionFormSet(request.POST, initial=iniciales, centros=centros, solicitud=solicitud)
+        accion = request.POST.get("accion")
+        valido = formset.validar_para_envio() if accion == "reenviar" else formset.is_valid()
+        if valido:
+            devueltas = {p.pk for p in editables if p.estado == Partida.Estado.DEVUELTA_SOL}
+            try:
+                with transaction.atomic():
+                    n = cambio_status.guardar_correcciones(request.user, formset.renglones, solicitud)
+                    if accion == "reenviar":
+                        ids = [f.cleaned_data["pid"] for f in formset.renglones if f.cleaned_data["pid"] in devueltas]
+                        flujo.aplicar(request.user, "reenviar", ids)
+            except (PermissionError, flujo.AccionNoPermitida) as e:
+                messages.error(request, str(e))
+                return redirect("solicitudes:detalle", pk=solicitud.pk)
+            if accion == "reenviar":
+                messages.success(request, f"Partidas reenviadas ({n} campo(s) corregido(s)).")
+                return redirect("solicitudes:detalle", pk=solicitud.pk)
+            messages.success(request, f"Correcciones guardadas: {n} campo(s) cambiado(s).")
+            return redirect("solicitudes:corregir", pk=solicitud.pk)
+        messages.error(request, "No se guardó nada. Corrige las celdas marcadas; tus datos siguen en pantalla.")
+    else:
+        formset = cambio_status.CambioStatusCorreccionFormSet(initial=iniciales, centros=centros, solicitud=solicitud)
+    estados = {p.pk: p.get_estado_display() for p in editables}
+    for form in formset:
+        form.estado_partida = estados.get(_entero(form["pid"].value()), "")
+    return render(request, "solicitudes/capturar_stat.html", _contexto_stat(
+        solicitud, formset, centros, correccion=True, puede_reenviar=puede_reenviar, es_solicitante=es_solicitante))
