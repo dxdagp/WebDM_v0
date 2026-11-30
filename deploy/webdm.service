@@ -1,0 +1,32 @@
+# Servicio de systemd para WebDM (fase 5, docs/fase-5.md).
+# Se copia a /etc/systemd/system/webdm.service. systemd lo arranca al encender
+# el servidor y lo vuelve a levantar si se cae.
+#
+#   sudo systemctl start webdm      # arrancar
+#   sudo systemctl restart webdm    # reiniciar (después de actualizar el código)
+#   sudo systemctl status webdm     # ver si está corriendo
+#   sudo journalctl -u webdm -f     # ver su bitácora en vivo
+
+[Unit]
+Description=WebDM (Django + Gunicorn)
+# Arranca después de la red y de PostgreSQL.
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+# Corre con el usuario "webdm" del sistema, no con root: si alguien abusara de un
+# error del portal, solo podría tocar lo que ese usuario puede tocar.
+User=webdm
+Group=webdm
+WorkingDirectory=/srv/webdm
+# Django lee la configuración del archivo /srv/webdm/.env (load_dotenv en config/settings.py).
+ExecStart=/srv/webdm/.venv/bin/gunicorn -c deploy/gunicorn.conf.py config.wsgi
+# "systemctl reload webdm" reinicia los workers sin cortar las peticiones en curso.
+ExecReload=/bin/kill -s HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+# Los archivos nuevos (logs, imágenes) no los puede leer cualquier usuario del servidor.
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

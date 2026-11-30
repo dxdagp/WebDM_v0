@@ -46,6 +46,23 @@ DEBUG = env_bool("DJANGO_DEBUG", False)
 # Nombres de servidor desde los que se acepta tráfico, separados por coma.
 ALLOWED_HOSTS = [h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 
+# --- Producción detrás de Nginx (fase 5) -------------------------------------
+# En el servidor, el navegador habla con Nginx y Nginx le pasa la petición a Gunicorn.
+# Estas opciones solo cambian algo si las activas en el .env del servidor.
+
+# Direcciones completas (con http:// o https://) desde las que se aceptan formularios.
+# Django la exige cuando el portal se abre por HTTPS. Ejemplo: https://webdm.empresa.local
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in env("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+
+# DJANGO_HTTPS=true cuando el portal ya se abre con https:// (paso opcional de la guía).
+HTTPS = env_bool("DJANGO_HTTPS", False)
+if HTTPS:
+    # Nginx atiende el HTTPS y le avisa a Django con la cabecera X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    # Las cookies de sesión y de formularios solo viajan cifradas.
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
 
 # --- Aplicaciones -----------------------------------------------------------
 
@@ -175,3 +192,44 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 MAX_PARTIDAS = 2000
 DATA_UPLOAD_MAX_NUMBER_FIELDS = MAX_PARTIDAS * 25
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024  # 20 MB de texto en el formulario (los archivos no cuentan)
+
+
+# --- Bitácora de errores: logs/webdm.log (fase 5) ----------------------------
+# Con DEBUG=False el navegador solo muestra "Error del servidor (500)". El detalle
+# (qué pasó, en qué archivo y línea) queda aquí para que lo revise el administrador.
+# La carpeta se puede cambiar con DJANGO_LOG_DIR; por omisión es logs/ junto a manage.py.
+LOG_DIR = Path(env("DJANGO_LOG_DIR", BASE_DIR / "logs"))
+LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+LOGGING = {
+    "version": 1,
+    # Conserva los avisos que Django ya imprime en la consola (runserver).
+    "disable_existing_loggers": False,
+    "formatters": {
+        # Ejemplo de renglón: 2026-11-30 18:40:12 ERROR django.request Internal Server Error: /solicitudes/
+        "renglon": {"format": "{asctime} {levelname} {name} {message}", "style": "{", "datefmt": "%Y-%m-%d %H:%M:%S"},
+    },
+    "handlers": {
+        "archivo": {
+            "level": "WARNING",
+            "formatter": "renglon",
+            "encoding": "utf-8",
+            # En Ubuntu el archivo lo rota logrotate (deploy/logrotate-webdm) y WatchedFileHandler
+            # lo vuelve a abrir solo. En Windows (desarrollo) Python lo rota al llegar a 5 MB.
+            **(
+                {"class": "logging.handlers.RotatingFileHandler", "maxBytes": 5 * 1024 * 1024, "backupCount": 5}
+                if os.name == "nt"
+                else {"class": "logging.handlers.WatchedFileHandler"}
+            ),
+            "filename": LOG_DIR / "webdm.log",
+        },
+    },
+    "loggers": {
+        # Errores 500 (excepciones no atrapadas) y avisos 4xx de las vistas.
+        "django.request": {"handlers": ["archivo"], "level": "ERROR", "propagate": True},
+        # Ataques o configuraciones malas: nombre de servidor no permitido, CSRF, etc.
+        "django.security": {"handlers": ["archivo"], "level": "WARNING", "propagate": True},
+        # Cualquier logger propio de WebDM (logging.getLogger("webdm")).
+        "webdm": {"handlers": ["archivo"], "level": "INFO", "propagate": True},
+    },
+}

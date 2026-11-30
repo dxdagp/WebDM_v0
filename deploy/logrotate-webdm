@@ -1,0 +1,13 @@
+# Rotación de las bitácoras de WebDM (fase 5). Se copia a /etc/logrotate.d/webdm.
+# Cada semana renombra webdm.log a webdm.log.1, comprime las viejas y guarda 8 semanas.
+/srv/webdm/logs/*.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    # Crea el archivo nuevo con dueño webdm (el que escribe en él).
+    create 0640 webdm webdm
+    su webdm webdm
+}

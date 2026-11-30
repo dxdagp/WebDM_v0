@@ -71,6 +71,7 @@ chmod +x /srv/webdm/scripts/vencimientos.sh
 crontab -e
 # agrega esta línea (minuto hora día mes día-semana):
 0 1 * * * /srv/webdm/scripts/vencimientos.sh
+# (en la fase 5 este cron ya viene listo en deploy/crontab-webdm; ver docs/fase-5.md)
 ```
 
 cron usa la hora del servidor. Revísala con `timedatectl`, y si hace falta cámbiala con `sudo timedatectl set-timezone America/Mexico_City`.

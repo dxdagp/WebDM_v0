@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block contenido %}
 <h1 class="h4 fw-bold">Hola, {{ user.first_name|default:user.username }}</h1>
+{% include "core/_alerta_respaldo.html" %}
 <p class="text-secondary">Usa el menú de la izquierda. Solo ves las opciones de tus roles.</p>
 {% if not grupos %}<div class="alert alert-warning">Aún no tienes roles asignados. Pide a ADMIN que te asigne uno.</div>{% endif %}
 {% endblock %}

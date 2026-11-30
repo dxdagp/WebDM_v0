@@ -1,0 +1,10 @@
+# Tareas programadas del usuario webdm (fase 5). Se cargan con:
+#   sudo crontab -u webdm /srv/webdm/deploy/crontab-webdm
+# Formato: minuto hora día-del-mes mes día-de-la-semana comando
+# cron usa la hora del servidor: revísala con `timedatectl`.
+
+# 00:30 respaldo diario de la base de datos y las imágenes (antes del job, por si acaso).
+30 0 * * * /srv/webdm/scripts/respaldo.sh
+
+# 01:00 vencimientos de 15/30 días (fase 4f).
+0 1 * * * /srv/webdm/scripts/vencimientos.sh

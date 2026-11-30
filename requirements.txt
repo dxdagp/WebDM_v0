@@ -4,3 +4,4 @@ psycopg[binary]>=3.2,<4   # conector de Python a PostgreSQL
 python-dotenv>=1.0,<2     # lee el archivo .env
 Pillow>=11,<12           # imágenes de partidas (conversión a WebP en la fase 4)
 openpyxl>=3.1,<4         # exportar los catálogos a Excel (.xlsx)
+gunicorn>=27,<28; sys_platform != "win32"   # servidor de Python en Ubuntu (fase 5); no se instala en Windows
