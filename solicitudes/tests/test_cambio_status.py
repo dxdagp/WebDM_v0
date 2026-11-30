@@ -116,6 +116,15 @@ class DatosMaestrosTests(Base):
         self.assertEqual(list(Partida.objects.filter(pk__in=self.ids).order_by("numero").values_list("estado", flat=True)),
                          [E.EXCLUIDA, E.EN_VALIDACION])
 
+    def test_enter_en_la_bandeja_de_dm_es_finalizar(self):
+        # Pedido de Dave: Enter "presiona" el primer botón del formulario; en DM debe ser Finalizar, no Devolver.
+        self.client.force_login(self.dm)
+        html = self.client.get(reverse("solicitudes:pendientes") + "?tab=dm").content.decode()
+        form = html[html.index('id="form-bandeja"'):]
+        primero = form[form.index("<button"):form.index("</button>")]
+        self.assertIn(reverse("solicitudes:finalizar_dm"), primero)
+        self.assertIn("wd-enter", primero)
+
     def test_bandeja_muestra_el_movimiento(self):
         self.client.force_login(self.dm)
         r = self.client.get(reverse("solicitudes:pendientes") + "?tab=dm")

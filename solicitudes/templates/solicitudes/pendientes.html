@@ -32,6 +32,13 @@
   {# Los filtros viajan con la acción para regresar a la misma vista filtrada. #}
   {% for nombre, valor in filtros.items %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
 
+  {# Enter (por ejemplo sobre una casilla) "presiona" el PRIMER botón del formulario. Este botón invisible va primero #}
+  {# para que en Datos Maestros Enter sea Finalizar (pedido de Dave), no Devolver. Pide la confirmación de siempre. #}
+  {% if activa == "dm" and hay_finalizar %}
+    <button formaction="{% url 'solicitudes:finalizar_dm' %}" class="wd-enter" tabindex="-1" aria-hidden="true" data-verbo="finalizar">Finalizar</button>
+  {% elif activa == "dm" and hay_amat %}
+    <button formaction="{% url 'solicitudes:terminar_dm' %}" class="wd-enter" tabindex="-1" aria-hidden="true" data-codigos>Terminar</button>
+  {% endif %}
   <div class="wd-acciones mb-2">
     {% if activa == "val" %}
       <button name="accion" value="aprobar" class="btn btn-primary btn-sm" data-verbo="aprobar">Aprobar</button>
