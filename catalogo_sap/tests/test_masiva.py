@@ -118,5 +118,45 @@ class ErroresTests(Base):
         self.assertNotContains(r, "valor anterior")
 
     def test_columna_desconocida_o_vacio(self):
-        self.assertContains(self.ejecutar(tabla(["Material", "Status"], ["310001", "ZB"])), "Columna desconocida: «Status»")
+        self.assertContains(self.ejecutar(tabla(["Material", "Planta"], ["310001", "ZB"])), "Columna desconocida: «Planta»")
+        r = self.ejecutar(tabla(["Servicio", "Status"], ["310001", "ZB"]), url=URL_SER)
+        self.assertContains(r, "Columna desconocida: «Status»")  # servicios no tienen Status
         self.assertContains(self.ejecutar(""), "No hay renglones")
+
+
+class StatusBorradoTests(Base):
+    """Status (por Centro) y Petición de borrado (del material); el Centro solo es la llave (Dave, 30-nov-2026)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        MaterialCentro.objects.create(material=cls.m1, centro=cls.c["meix"])
+
+    def status(self):
+        return dict(MaterialCentro.objects.filter(material=self.m1).values_list("centro__codigo", "status"))
+
+    def test_status_en_un_centro_y_borrado(self):
+        r = self.ejecutar(tabla(["Material", "Centro", "Status", "Petición de borrado"], ["310001", "MEIX", "zb", "x"]))
+        self.assertContains(r, "<strong>2</strong> cambio(s)")
+        self.assertEqual(self.status(), {"MTTU": "", "MEIX": "ZB"})
+        self.m1.refresh_from_db()
+        self.assertEqual(self.m1.peticion_borrado, "X")
+        h = HistorialMaterial.objects.get(campo="Status")
+        self.assertEqual((h.tipo, h.centro, h.antes, h.despues, h.folio), ("STATUS", "MEIX", "", "ZB", "MASIVA"))
+        self.assertTrue(HistorialMaterial.objects.filter(campo="Petición de borrado", centro="").exists())
+
+    def test_centro_vacio_bloquea_todos_y_libre_desbloquea(self):
+        self.ejecutar(tabla(["Material", "Status"], ["310001", "ZB"]))
+        self.assertEqual(self.status(), {"MTTU": "ZB", "MEIX": "ZB"})
+        r = self.ejecutar(tabla(["Material", "Centro", "Status"], ["310001", "MTTU", "LIBRE"]))
+        self.assertContains(r, "LIBRE")  # el TXT lleva LIBRE para el desbloqueo
+        self.assertEqual(self.status(), {"MTTU": "", "MEIX": "ZB"})
+
+    def test_errores_de_status(self):
+        r = self.ejecutar(tabla(["Material", "Centro", "Status", "Petición de borrado"],
+                                ["310001", "", "ZX", ""], ["310002", "", "ZB", ""], ["310002", "", "", "S"],
+                                ["310001", "MTTU", "ZB", ""], ["310001", "", "LIBRE", ""]))
+        for texto in ["Status «ZX»: escribe ZB o LIBRE", "el material no tiene Centros", "escribe X o LIBRE",
+                      "Status en MTTU: ya viene en la línea 5"]:
+            self.assertContains(r, texto)
+        self.assertEqual(self.status(), {"MTTU": "", "MEIX": ""})

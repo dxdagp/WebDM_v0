@@ -12,7 +12,11 @@ Solo DM y ADMIN. Lo que definió Dave:
           * si no hay errores, se aplica todo de una vez (una transacción) y cada cambio queda en el
             Historial del material (HistorialMaterial, tipo Modificación, folio "MASIVA").
     - Al terminar se puede descargar el TXT de lo aplicado, por si se carga en SAP.
-    - Status y Petición de borrado NO entran: tienen su propio camino (STAT_ZRA, importación, ficha).
+    - Materiales también cambian Status y Petición de borrado (Dave, 30-nov-2026). El Centro NO se modifica:
+      es solo la llave que dice a qué Centro aplica el Status (y grupo de compras, almacén, CeBe).
+          Status:              ZB = bloquear, LIBRE = desbloquear. Centro vacío = en TODOS los Centros del material.
+          Petición de borrado: X = marcar,    LIBRE = quitar. Es del material (no usa Centro).
+      Se escribe LIBRE porque la celda vacía significa "no se toca" (igual que el filtro del catálogo).
 
 Las reglas de cada dato (catálogos, 40 caracteres, año de 4 dígitos, mayúsculas sin acentos con Ñ)
 son las mismas de MOD_ZRA / MOD_ZSA: se reutilizan de solicitudes/modificacion.py.
@@ -34,6 +38,26 @@ FOLIO = "MASIVA"
 MAX_RENGLONES = settings.MAX_PARTIDAS
 FLUJO = {"materiales": Flujo.MOD_ZRA, "servicios": Flujo.MOD_ZSA}
 NOMBRE_TXT = {"materiales": "Mod_Mat.txt", "servicios": "Mod_Ser.txt"}
+
+
+# Datos que no son de MOD_ZRA (no están en DetalleModificacion.Campo): solo en la masiva de materiales.
+STATUS, BORRADO = "STATUS", "BORRADO"
+EXTRA = {STATUS: ("Status", "status", "ZB"), BORRADO: ("Petición de borrado", "peticion_borrado", "X")}
+LIBRE = "LIBRE"
+
+
+def etiqueta(dato):
+    return EXTRA[dato][0] if dato in EXTRA else C(dato).label
+
+
+def atributo(dato):
+    return EXTRA[dato][1] if dato in EXTRA else ATRIBUTO[dato]
+
+
+def datos_de(catalogo):
+    """Los datos que se pueden cambiar, en el orden de las columnas."""
+    datos = list(campos_de(FLUJO[catalogo]))
+    return datos if catalogo == "servicios" else datos + [STATUS, BORRADO]
 
 
 class ArchivoInvalido(Exception):
@@ -66,7 +90,8 @@ def _llave(texto):
 
 def columnas(catalogo):
     """Encabezados esperados, en orden: los mismos del TXT que exporta DM en MOD_ZRA / MOD_ZSA."""
-    return columnas_txt(FLUJO[catalogo])
+    extra = [] if catalogo == "servicios" else [EXTRA[STATUS][0], EXTRA[BORRADO][0]]
+    return columnas_txt(FLUJO[catalogo]) + extra
 
 
 def leer(texto, catalogo):
@@ -112,18 +137,19 @@ def revisar(texto, catalogo):
     flujo = FLUJO[catalogo]
     servicio = catalogo == "servicios"
     filas = leer(texto, catalogo)
-    datos = campos_de(flujo)
-    etiqueta = {d: C(d).label for d in datos}
+    datos = datos_de(catalogo)
+    etiqueta_de = {d: etiqueta(d) for d in datos}
     col_codigo = columnas(catalogo)[0]
     # Todo lo que hace falta se consulta UNA vez, no una vez por renglón (ver modificacion.precargar).
     c = precargar([f.get(col_codigo, "") for _, f in filas], flujo)
     centros = {x.codigo: x for x in Centro.objects.all()}
+    c["codigo_centro"] = {x.pk: x.codigo for x in centros.values()}
     res = Resultado(renglones=len(filas))
     vistos = {}  # (código, centro, dato) -> línea, para detectar el mismo dato dos veces
     for n, fila in filas:
         codigo = fila.get(col_codigo, "")
         cod_centro = "" if servicio else fila.get("Centro", "").upper()
-        con_valor = [d for d in datos if fila.get(etiqueta[d], "")]
+        con_valor = [d for d in datos if fila.get(etiqueta_de[d], "")]
         if not codigo:
             res.errores.append((n, "", f"Falta {col_codigo}."))
             continue
@@ -145,20 +171,23 @@ def revisar(texto, catalogo):
                 continue
             mc = c["material_centro"].get((material.pk, centro.pk))
         for dato in con_valor:
+            if dato in EXTRA:
+                _revisar_extra(res, vistos, c, n, codigo, material, cod_centro, mc, dato, fila[etiqueta_de[dato]])
+                continue
             por_centro = dato in POR_CENTRO
             if por_centro and not cod_centro:
-                res.errores.append((n, codigo, f"{etiqueta[dato]}: necesita Centro."))
+                res.errores.append((n, codigo, f"{etiqueta_de[dato]}: necesita Centro."))
                 continue
             if por_centro and mc is None:
-                res.errores.append((n, codigo, f"{etiqueta[dato]}: el material no existe en {cod_centro}."))
+                res.errores.append((n, codigo, f"{etiqueta_de[dato]}: el material no existe en {cod_centro}."))
                 continue
-            nuevo, error = normalizar(dato, fila[etiqueta[dato]], centro, c)
+            nuevo, error = normalizar(dato, fila[etiqueta_de[dato]], centro, c)
             if error:
-                res.errores.append((n, codigo, f"{etiqueta[dato]} «{nuevo}»: {error}"))
+                res.errores.append((n, codigo, f"{etiqueta_de[dato]} «{nuevo}»: {error}"))
                 continue
             llave = (codigo, cod_centro if por_centro else "", dato)
             if llave in vistos:
-                res.errores.append((n, codigo, f"{etiqueta[dato]}: ya viene en la línea {vistos[llave]}."))
+                res.errores.append((n, codigo, f"{etiqueta_de[dato]}: ya viene en la línea {vistos[llave]}."))
                 continue
             vistos[llave] = n
             if nuevo == valor_actual(material, dato, mc):
@@ -166,6 +195,40 @@ def revisar(texto, catalogo):
                 continue
             res.cambios.append(Cambio(n, codigo, llave[1], dato, nuevo, mc if por_centro else material, material))
     return res
+
+
+def _revisar_extra(res, vistos, c, n, codigo, material, cod_centro, mc, dato, texto):
+    """Status (por Centro; Centro vacío = todos los Centros del material) o Petición de borrado (del material)."""
+    nombre, _, marca = EXTRA[dato]
+    valor = texto.strip().upper()
+    if valor not in (marca, LIBRE):
+        res.errores.append((n, codigo, f"{nombre} «{valor}»: escribe {marca} o {LIBRE}."))
+        return
+    nuevo = "" if valor == LIBRE else marca
+    if dato == BORRADO:
+        destinos = [("", material)]
+    elif cod_centro:
+        if mc is None:
+            res.errores.append((n, codigo, f"{nombre}: el material no existe en {cod_centro}."))
+            return
+        destinos = [(cod_centro, mc)]
+    else:
+        # Todos los Centros del material, ya precargados (sin otra consulta).
+        destinos = sorted(((c["codigo_centro"][x.centro_id], x) for (m_id, _), x in c["material_centro"].items() if m_id == material.pk),
+                          key=lambda par: par[0])
+        if not destinos:
+            res.errores.append((n, codigo, f"{nombre}: el material no tiene Centros."))
+            return
+    for centro, destino in destinos:
+        llave = (codigo, centro, dato)
+        if llave in vistos:
+            res.errores.append((n, codigo, f"{nombre}{' en ' + centro if centro else ''}: ya viene en la línea {vistos[llave]}."))
+            continue
+        vistos[llave] = n
+        if getattr(destino, EXTRA[dato][1]) == nuevo:
+            res.sin_cambio += 1
+            continue
+        res.cambios.append(Cambio(n, codigo, centro, dato, nuevo, destino, material))
 
 
 @transaction.atomic
@@ -181,13 +244,14 @@ def aplicar(resultado, usuario):
         raise ValueError("No se aplica nada si hay errores.")
     por_objeto, historial = {}, []
     for cambio in resultado.cambios:
-        atributo = ATRIBUTO[cambio.campo]
-        antes = getattr(cambio.destino, atributo)
-        setattr(cambio.destino, atributo, int(cambio.nuevo) if cambio.campo == C.ANIO_MODELO else cambio.nuevo)
-        por_objeto.setdefault(id(cambio.destino), (cambio.destino, set()))[1].add(atributo)
+        attr = atributo(cambio.campo)
+        antes = getattr(cambio.destino, attr)
+        setattr(cambio.destino, attr, int(cambio.nuevo) if cambio.campo == C.ANIO_MODELO else cambio.nuevo)
+        por_objeto.setdefault(id(cambio.destino), (cambio.destino, set()))[1].add(attr)
+        tipo = HistorialMaterial.Tipo.STATUS if cambio.campo in EXTRA else HistorialMaterial.Tipo.MODIFICACION
         historial.append(HistorialMaterial(
-            material=cambio.material, tipo=HistorialMaterial.Tipo.MODIFICACION, origen=MaterialSAP.Origen.WEBDM,
-            folio=FOLIO, usuario=usuario, centro=cambio.centro, campo=C(cambio.campo).label,
+            material=cambio.material, tipo=tipo, origen=MaterialSAP.Origen.WEBDM,
+            folio=FOLIO, usuario=usuario, centro=cambio.centro, campo=etiqueta(cambio.campo),
             antes=("" if antes is None else str(antes))[:100], despues=cambio.nuevo[:100]))
     for objeto, atributos in por_objeto.values():
         objeto.save(update_fields=sorted(atributos))
@@ -198,13 +262,19 @@ def aplicar(resultado, usuario):
 def texto_txt(resultado, catalogo):
     """El TXT de lo aplicado, igual que Mod_Mat.txt / Mod_Ser.txt: cabecera, un renglón por material
     (y Centro, si el dato es por Centro), solo los valores nuevos y vacío lo que no cambió."""
-    flujo = FLUJO[catalogo]
-    datos = campos_de(flujo)
+    datos = datos_de(catalogo)
     renglones = {}
     for cambio in resultado.cambios:
         renglones.setdefault((cambio.codigo, cambio.centro), {})[cambio.campo] = cambio.nuevo
     lineas = [columnas(catalogo)]
     for (codigo, centro), valores in renglones.items():
         inicio = [codigo] if catalogo == "servicios" else [codigo, centro]
-        lineas.append(inicio + [valores.get(d, "") for d in datos])
+        lineas.append(inicio + [_celda(d, valores) for d in datos])
     return "".join("\t".join(linea) + "\r\n" for linea in lineas)
+
+
+def _celda(dato, valores):
+    """En el TXT, quitar un Status o una Petición de borrado se escribe LIBRE (vacío = sin cambio)."""
+    if dato not in valores:
+        return ""
+    return valores[dato] or (LIBRE if dato in EXTRA else "")

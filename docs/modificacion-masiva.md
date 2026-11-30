@@ -7,7 +7,7 @@ sin solicitud ni folio. Solo la ven DM y ADMIN (menú *Materiales → Modificaci
 ## Cómo se usa
 
 1. Pega la tabla desde Excel (o sube un `.txt` separado por tabuladores). Mismo formato que `Mod_Mat.txt` / `Mod_Ser.txt`:
-   - Materiales: `Material · Centro · Descripción técnica · Grupo de artículos · Ubicación de refacción · No. Parte Original · Tipo de Unidad · Marca · Versión · Año Modelo · Compatibilidad · Grupo de compras · Almacén · CeBe`
+   - Materiales: `Material · Centro · Descripción técnica · Grupo de artículos · Ubicación de refacción · No. Parte Original · Tipo de Unidad · Marca · Versión · Año Modelo · Compatibilidad · Grupo de compras · Almacén · CeBe · Status · Petición de borrado`
    - Servicios: `Servicio · Descripción técnica · Grupo de artículos`
    - Las columnas pueden ir en cualquier orden y las que no uses se pueden quitar. Sin encabezado se asume el orden de arriba.
    - **Celda vacía = no se toca.** Grupo de compras, Almacén y CeBe son por Centro y piden la columna Centro.
@@ -17,7 +17,24 @@ sin solicitud ni folio. Solo la ven DM y ADMIN (menú *Materiales → Modificaci
    - No hay vista previa de valor anterior → nuevo (Dave la descartó): el antes y el después quedan en el **Historial** del material.
 3. Un dato que ya tiene ese valor no es error: solo no cuenta como cambio.
 
-No entran Status ni Petición de borrado: tienen su propio camino (STAT_ZRA, importación y la ficha del material).
+### Status y Petición de borrado (solo materiales; Dave, 30-nov-2026)
+
+El **Centro no se modifica**: es solo la llave que dice a qué Centro aplica el cambio.
+
+| Columna | Valores | Alcance |
+|---|---|---|
+| `Status` | `ZB` = bloquear, `LIBRE` = desbloquear | Material + Centro. **Centro vacío = todos los Centros del material.** |
+| `Petición de borrado` | `X` = marcar, `LIBRE` = quitar | Del material (no usa Centro). |
+
+Se escribe `LIBRE` porque la celda vacía significa "no se toca". En el historial quedan como tipo
+*Status / petición de borrado*, con el Centro en el caso del Status.
+
+```sql
+-- Bloquear 310001 en todos sus Centros (lo que hace un renglón con Centro vacío y Status ZB):
+UPDATE catalogo_sap_materialcentro SET status = 'ZB' WHERE id = 40;   -- uno por Centro que cambia
+UPDATE catalogo_sap_materialcentro SET status = 'ZB' WHERE id = 41;
+-- La CHECK constraint materialcentro_status_valido rechaza cualquier otro valor: CHECK (status IN ('', 'ZB')).
+```
 
 ## Archivos
 
@@ -27,7 +44,7 @@ No entran Status ni Petición de borrado: tienen su propio camino (STAT_ZRA, imp
 | `catalogo_sap/views.py` → `masiva()` | La pantalla. Revisa permisos (mismo `puede_importar`: DM o ADMIN). |
 | `catalogo_sap/templates/catalogo_sap/masiva.html` | Tabla de errores, resultado y formulario. |
 | `core/menu.py` | Las dos opciones del menú, solo `{"DM", "ADMIN"}`. |
-| `catalogo_sap/tests/test_masiva.py` | 8 pruebas: permisos, aplicar, sin encabezado, servicios, archivo, errores. |
+| `catalogo_sap/tests/test_masiva.py` | 11 pruebas: permisos, aplicar, sin encabezado, servicios, archivo, errores, Status y Petición de borrado. |
 
 Las reglas de cada dato **no se duplicaron**: se reutilizan `precargar()`, `normalizar()` y `valor_actual()`
 de `solicitudes/modificacion.py` (las mismas de MOD_ZRA / MOD_ZSA). No hay tablas ni migraciones nuevas.

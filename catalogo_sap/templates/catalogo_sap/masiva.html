@@ -45,9 +45,9 @@
   </form>
   <div class="small text-secondary mt-3">
     <p class="mb-1"><strong>Columnas</strong> (separadas por tabulador, en cualquier orden; las que no uses se pueden quitar): <code>{{ columnas|join:" · " }}</code>. Es el mismo formato que {{ nombre_txt }}.</p>
-    {% if not es_servicios %}<p class="mb-1">Grupo de compras, Almacén y CeBe son por Centro y necesitan la columna Centro. Los demás datos son del material y no usan el Centro.</p>{% endif %}
+    {% if not es_servicios %}<p class="mb-1">El Centro no se modifica: solo dice a qué Centro aplica el cambio. Grupo de compras, Almacén y CeBe necesitan Centro. <strong>Status</strong>: <code>ZB</code> = bloquear, <code>LIBRE</code> = desbloquear; con Centro vacío se aplica en todos los Centros del material. <strong>Petición de borrado</strong>: <code>X</code> = marcar, <code>LIBRE</code> = quitar (es del material). Los demás datos son del material y no usan el Centro.</p>{% endif %}
     <p class="mb-1"><strong>Celda vacía = no se toca.</strong> Los textos se pasan a mayúsculas sin acentos (la Ñ se queda) y cada valor se valida igual que en la modificación por solicitud.</p>
-    <p class="mb-0">Si hay un solo error no se aplica nada. Status y Petición de borrado no se cambian aquí. Máximo {{ max_renglones }} renglones.</p>
+    <p class="mb-0">Si hay un solo error no se aplica nada. Máximo {{ max_renglones }} renglones.</p>
   </div>
 </section>
 {% endblock %}
