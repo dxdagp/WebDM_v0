@@ -38,7 +38,7 @@ class CatalogoAdminBase(admin.ModelAdmin):
 
     es_servicio = False
     generales = ()  # columna izquierda
-    unidad = ()     # columna derecha (solo materiales)
+    unidad = ()     # columna derecha: refacción y unidad (solo materiales)
     # Datos de dónde vino el registro: no se capturan; al editar se muestran de solo lectura.
     datos_origen = ("origen", "folio_origen", "partida_origen", "importacion", "solicitado_por", "creado")
 
@@ -53,7 +53,7 @@ class CatalogoAdminBase(admin.ModelAdmin):
         generales = list(self.generales) + ([] if obj else ["creado_por"])
         fieldsets = [("Datos generales", {"fields": generales, "classes": ["wd-columna"]})]
         if self.unidad:
-            fieldsets.append(("Tipo de unidad", {"fields": self.unidad, "classes": ["wd-columna"]}))
+            fieldsets.append(("Refacción y unidad", {"fields": self.unidad, "classes": ["wd-columna"]}))
         if obj:
             fieldsets.append(("Origen", {"fields": self.datos_origen, "classes": ["wd-ancho"]}))
         return fieldsets
@@ -101,9 +101,9 @@ class MaterialCatalogoAdmin(CatalogoAdminBase):
     list_display = ("codigo", "descripcion", "tipo_material", "umb", "grupo_articulos", "origen", "folio_origen")
     list_filter = ("origen", "tipo_material")
     search_fields = ("codigo", "descripcion", "no_parte_original")
-    generales = ("codigo", "descripcion", "tipo_material", "umb", "no_parte_original", "grupo_articulos", "ubicacion",
-                 "peticion_borrado")
-    unidad = ("tipo_unidad", "marca", "version", "anio_modelo", "compatibilidad")
+    generales = ("codigo", "descripcion", "tipo_material", "umb", "grupo_articulos", "peticion_borrado")
+    # Columna derecha (Dave, 1-dic-2026): No. parte arriba y Ubicación debajo de Año modelo.
+    unidad = ("no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo", "ubicacion", "compatibilidad")
     inlines = [MaterialCentroInline, HistorialInline]
 
 
