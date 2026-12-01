@@ -1,0 +1,3 @@
+CODIGO	DESCRIPCION
+FRENOS	Frenos y balatas
+MOTOR	Motor y afinación

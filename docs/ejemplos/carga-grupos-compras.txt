@@ -1,0 +1,4 @@
+CENTRO	CODIGO	DESCRIPCION	PREDETERMINADO
+MTTU	G01	Compras locales	X
+MTTU	G02	Importación	
+MEIX	G01	Compras locales	X
