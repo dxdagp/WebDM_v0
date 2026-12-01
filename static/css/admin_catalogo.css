@@ -1,0 +1,15 @@
+/* Ficha de material / servicio en Administración (Dave, 1-dic-2026):
+   dos columnas, datos generales a la izquierda y los de la unidad a la derecha. */
+fieldset.wd-columna {
+    float: left;
+    width: calc(50% - 10px);
+    box-sizing: border-box;
+}
+fieldset.wd-columna + fieldset.wd-columna { margin-left: 20px; }
+/* Lo que sigue a las columnas (Origen, Centros, Historial, botones) ocupa todo el ancho. */
+fieldset.wd-ancho, .inline-group, .submit-row { clear: both; }
+/* Pantallas angostas: una sola columna. */
+@media (max-width: 1024px) {
+    fieldset.wd-columna { float: none; width: auto; }
+    fieldset.wd-columna + fieldset.wd-columna { margin-left: 0; }
+}

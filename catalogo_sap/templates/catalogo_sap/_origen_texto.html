@@ -1,1 +1,1 @@
-{{ m.origen }} · {% if m.origen == "IMPORT" %}{{ m.creado_por }}{% if m.importacion %} · {{ m.importacion.fecha|date:"d/m/Y" }}{% endif %}{% else %}{{ m.folio_origen }}{% endif %}
+{{ m.origen }} · {% if m.origen == "IMPORT" %}{{ m.creado_por }}{% if m.importacion %} · {{ m.importacion.fecha|date:"d/m/Y" }}{% endif %}{% elif m.origen == "ADMIN" %}{{ m.creado_por }}{% else %}{{ m.folio_origen }}{% endif %}

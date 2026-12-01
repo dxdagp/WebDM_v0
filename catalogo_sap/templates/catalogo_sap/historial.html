@@ -19,6 +19,7 @@
         <td>{{ h.get_tipo_display }}</td>
         <td>{% if h.partida_id %}<a href="{% url 'solicitudes:partida' h.partida_id %}">{{ h.folio }}</a>
             {% elif h.importacion_id %}<a href="{% url 'catalogo_sap:importacion' h.importacion_id %}">Importación · {{ h.folio }}</a>
+            {% elif h.origen == "ADMIN" %}Creado por administrador
             {% else %}{{ h.folio|default:"—" }}{% endif %}</td>
         <td>{{ h.centro|default:"—" }}</td>
         <td>{{ h.campo|default:"—" }}</td>
@@ -33,5 +34,5 @@
     </tbody>
   </table>
 </div>
-<p class="text-secondary small mt-2">{{ movimientos|length }} movimiento(s). "Solicitó" es quien capturó el folio; "Atendió", quien lo aplicó al catálogo (DM) o quien importó el archivo.</p>
+<p class="text-secondary small mt-2">{{ movimientos|length }} movimiento(s). "Solicitó" es quien capturó el folio; "Atendió", quien lo aplicó al catálogo (DM), quien importó el archivo o el administrador que lo dio de alta.</p>
 {% endblock %}

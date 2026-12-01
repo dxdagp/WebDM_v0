@@ -25,6 +25,8 @@ def _origen(m):
     if m.origen == "IMPORT":
         fecha = f" {m.importacion.fecha:%d/%m/%Y}" if m.importacion else ""
         return f"IMPORT {m.creado_por}{fecha}"
+    if m.origen == "ADMIN":
+        return f"ADMIN {m.creado_por}"
     return f"WEBDM {m.folio_origen}"
 
 
