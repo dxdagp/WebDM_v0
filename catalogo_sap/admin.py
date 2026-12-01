@@ -38,7 +38,7 @@ class CatalogoAdminBase(admin.ModelAdmin):
 
     es_servicio = False
     generales = ()  # columna izquierda
-    unidad = ()     # columna derecha (solo materiales)
+    unidad = ()     # columna derecha: refacción y unidad (solo materiales)
     # Datos de dónde vino el registro: no se capturan; al editar se muestran de solo lectura.
     datos_origen = ("origen", "folio_origen", "partida_origen", "importacion", "solicitado_por", "creado")
 
@@ -53,7 +53,7 @@ class CatalogoAdminBase(admin.ModelAdmin):
         generales = list(self.generales) + ([] if obj else ["creado_por"])
         fieldsets = [("Datos generales", {"fields": generales, "classes": ["wd-columna"]})]
         if self.unidad:
-            fieldsets.append(("Tipo de unidad", {"fields": self.unidad, "classes": ["wd-columna"]}))
+            fieldsets.append(("Refacción y unidad", {"fields": self.unidad, "classes": ["wd-columna"]}))
         if obj:
             fieldsets.append(("Origen", {"fields": self.datos_origen, "classes": ["wd-ancho"]}))
         return fieldsets
@@ -65,10 +65,17 @@ class CatalogoAdminBase(admin.ModelAdmin):
     def solicitado_por(self, obj):
         return obj.creado_por
 
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
         if db_field.name == "creado_por":
-            kwargs["label"] = "Solicitado por"
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+            campo.label = "Solicitado por"
+            # Sin los iconos de editar / agregar / eliminar / ver usuario junto a la lista (Dave, 1-dic-2026):
+            # aquí solo se elige quién lo pidió; los usuarios se administran en su propia pantalla.
+            # (Django envuelve la lista en RelatedFieldWidgetWrapper DESPUÉS de formfield_for_foreignkey;
+            # por eso se apaga aquí, ya envuelta.)
+            w = campo.widget
+            w.can_add_related = w.can_change_related = w.can_delete_related = w.can_view_related = False
+        return campo
 
     def get_changeform_initial_data(self, request):
         # Propone al administrador como solicitante; se puede cambiar por quien lo pidió.
@@ -94,9 +101,9 @@ class MaterialCatalogoAdmin(CatalogoAdminBase):
     list_display = ("codigo", "descripcion", "tipo_material", "umb", "grupo_articulos", "origen", "folio_origen")
     list_filter = ("origen", "tipo_material")
     search_fields = ("codigo", "descripcion", "no_parte_original")
-    generales = ("codigo", "descripcion", "tipo_material", "umb", "no_parte_original", "grupo_articulos", "ubicacion",
-                 "peticion_borrado")
-    unidad = ("tipo_unidad", "marca", "version", "anio_modelo", "compatibilidad")
+    generales = ("codigo", "descripcion", "tipo_material", "umb", "grupo_articulos", "peticion_borrado")
+    # Columna derecha (Dave, 1-dic-2026): No. parte arriba y Ubicación debajo de Año modelo.
+    unidad = ("no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo", "ubicacion", "compatibilidad")
     inlines = [MaterialCentroInline, HistorialInline]
 
 
