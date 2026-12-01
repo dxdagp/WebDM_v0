@@ -31,4 +31,4 @@ La explicación paso a paso, incluida la creación de la base de datos en Postgr
 | 4d | MOD_ZRA y MOD_ZSA: modificación de materiales y servicios ([guía](docs/fase-4d.md)) | Hecha |
 | 4e | ASER_ZSA: alta de servicios ([guía](docs/fase-4e.md)) | Hecha |
 | 4f | Vencimientos de 15/30 días ([guía](docs/fase-4f.md)) | Hecha |
-| 5 | Despliegue en Ubuntu dentro de la intranet: Nginx, Gunicorn, systemd, respaldos ([guía](docs/fase-5.md)) | En revisión |
+| 5 | Despliegue en Ubuntu dentro de la intranet: Nginx, Gunicorn, systemd, respaldos ([guía](docs/fase-5.md); [instalación en el servidor](docs/guia-instalacion-servidor.md)) | Hecha |
