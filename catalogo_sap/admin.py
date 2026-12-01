@@ -65,10 +65,17 @@ class CatalogoAdminBase(admin.ModelAdmin):
     def solicitado_por(self, obj):
         return obj.creado_por
 
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
         if db_field.name == "creado_por":
-            kwargs["label"] = "Solicitado por"
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+            campo.label = "Solicitado por"
+            # Sin los iconos de editar / agregar / eliminar / ver usuario junto a la lista (Dave, 1-dic-2026):
+            # aquí solo se elige quién lo pidió; los usuarios se administran en su propia pantalla.
+            # (Django envuelve la lista en RelatedFieldWidgetWrapper DESPUÉS de formfield_for_foreignkey;
+            # por eso se apaga aquí, ya envuelta.)
+            w = campo.widget
+            w.can_add_related = w.can_change_related = w.can_delete_related = w.can_view_related = False
+        return campo
 
     def get_changeform_initial_data(self, request):
         # Propone al administrador como solicitante; se puede cambiar por quien lo pidió.

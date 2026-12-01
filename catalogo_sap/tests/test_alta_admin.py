@@ -31,6 +31,9 @@ class AltaAdminTests(TestCase):
             self.assertNotIn(f'name="{campo}"', html)
         self.assertIn("Solicitado por", html)
         self.assertNotIn("Creado por:", html)
+        # Sin iconos para editar / agregar / eliminar / ver usuarios junto a "Solicitado por".
+        for accion in ("change_", "add_", "delete_", "view_"):
+            self.assertNotIn(f'id="{accion}id_creado_por"', html)
         self.assertEqual(html.count("wd-columna"), 2)  # Datos generales | Tipo de unidad
 
     def test_alta_de_material_con_dos_centros(self):
