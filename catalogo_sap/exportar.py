@@ -1,6 +1,6 @@
 """Exportar el catálogo (pedido de Dave): portapapeles, TXT con tabuladores, CSV y Excel.
 
-Se exporta TODO lo que dejan los filtros (no solo la página de 50), con las mismas columnas y
+Se exporta TODO lo que dejan los filtros (no solo la página actual), con las mismas columnas y
 en el mismo orden que la pantalla.
 
 - TXT, CSV y portapapeles se mandan con StreamingHttpResponse: Django manda el archivo en pedazos

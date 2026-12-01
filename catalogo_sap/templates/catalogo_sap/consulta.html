@@ -29,6 +29,8 @@
   {% endif %}
   <span class="small text-secondary align-self-center">Escribe en el renglón de filtros (bajo los encabezados) y presiona Enter o Buscar. Con los filtros vacíos se muestra todo.{% if not es_servicios %} Clic en el código para ver el material completo.{% endif %}</span>
 </form>
+{# Con 1000 renglones por página, la paginación también va arriba para no bajar hasta el final. #}
+{% include "catalogo_sap/_paginas.html" with pagina=pagina lugar="arriba" %}
 <div class="wd-tabla-caja">
   <table class="wd-tabla wd-catalogo">
     <thead>

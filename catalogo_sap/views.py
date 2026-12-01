@@ -70,6 +70,11 @@ COLUMNAS_SERVICIOS = [
 ]
 
 
+# Renglones por página en la consulta del catálogo (materiales y servicios comparten la vista).
+# Dave pidió 1000 en lugar de 50 (1-dic-2026). Más de esto hace pesada la página: para todo, Exportar.
+POR_PAGINA = 1000
+
+
 def _sin_pagina(request):
     """Los filtros actuales como texto de URL, para que la paginación no los pierda."""
     filtros = request.GET.copy()
@@ -125,14 +130,14 @@ def consulta(request, catalogo="materiales"):
         renglones = renglones.none()  # .none() no va a la base: cero consultas
     formato = request.GET.get("exportar")
     if formato in exportar.FORMATOS:
-        # Exporta TODO lo que dejan los filtros, no solo la página de 50.
+        # Exporta TODO lo que dejan los filtros, no solo la página actual.
         return exportar.respuesta(formato, renglones, columnas, datos_catalogo["servicio"], catalogo)
     return render(request, "catalogo_sap/consulta.html", {
         "catalogo": catalogo, "titulo": datos_catalogo["titulo"], "es_servicios": datos_catalogo["servicio"],
         "puede_importar": puede_importar(request.user), "filtros_url": _sin_pagina(request),
         "columnas": columnas, "hay_filtros": hay_filtros, "buscado": buscado, "centros": Centro.objects.order_by("codigo"),
         "origenes": MaterialSAP.Origen.choices,
-        "pagina": Paginator(renglones, 50).get_page(request.GET.get("pagina")),
+        "pagina": Paginator(renglones, POR_PAGINA).get_page(request.GET.get("pagina")),
     })
 
 

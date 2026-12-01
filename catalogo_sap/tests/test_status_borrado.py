@@ -108,3 +108,32 @@ class PantallasTests(TestCase):
         self.assertEqual(self.m.peticion_borrado, "X")
         h = HistorialMaterial.objects.get(material=self.m, campo="Petición de borrado")
         self.assertEqual((h.antes, h.despues, h.usuario), ("", "X", self.admin))
+
+
+class PaginacionTests(TestCase):
+    """Catálogo: 1000 renglones por página y salto a una página conservando los filtros."""
+
+    @classmethod
+    def setUpTestData(cls):
+        catalogos_para_importar()
+        cls.dm = crear_usuario("dm", "DM")
+        importar(archivo(("310001", "MTTU", "ZB", ""), ("310002", "MTTU", "ZB", ""), ("310003", "MEIX", "", "")), "sap.txt", cls.dm)
+
+    def test_por_pagina_es_1000(self):
+        from catalogo_sap import views
+        self.assertEqual(views.POR_PAGINA, 1000)
+
+    def test_ir_a_pagina_conserva_filtros(self):
+        from unittest import mock
+        from catalogo_sap import views
+        self.client.force_login(self.dm)
+        url = reverse("catalogo_sap:consulta")
+        with mock.patch.object(views, "POR_PAGINA", 1):
+            r = self.client.get(url, {"buscar": 1, "status": "ZB", "pagina": 2})
+        self.assertContains(r, ">310002<")
+        self.assertNotContains(r, ">310001<")
+        # El formulario "Ir" repite los filtros como campos ocultos y no repite la página.
+        self.assertContains(r, '<input type="hidden" name="status" value="ZB">', count=2)  # arriba y abajo
+        self.assertContains(r, '<input type="hidden" name="buscar" value="1">', count=3)  # + el de filtros
+        self.assertNotContains(r, 'type="hidden" name="pagina"')
+        self.assertContains(r, 'max="2" value="2"', count=2)

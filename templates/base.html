@@ -19,6 +19,11 @@
       <strong>{{ user }}</strong>
       <small>{{ menu_roles|default:"Sin roles asignados" }}</small>
       <a class="wd-cuenta" href="{% url 'cambiar_password' %}">Cambiar contraseña</a>
+      {# Cerrar sesión justo debajo de Cambiar contraseña, siempre visible sin desplazarse (Dave, 1-dic-2026). #}
+      {# Desde Django 5 el cierre de sesión debe ser POST, por eso es un formulario. #}
+      <form method="post" action="{% url 'logout' %}" class="wd-salir">{% csrf_token %}
+        <button type="submit">Cerrar sesión</button>
+      </form>
     </div>
     <nav>
       {% for grupo, opciones in menu_grupos.items %}
@@ -34,10 +39,6 @@
         </div>
       {% endfor %}
     </nav>
-    {# Desde Django 5 el cierre de sesión debe ser POST, por eso es un formulario. #}
-    <form method="post" action="{% url 'logout' %}" class="wd-salir">{% csrf_token %}
-      <button type="submit">Cerrar sesión</button>
-    </form>
   </aside>
   <main class="wd-contenido">
     {% for m in messages %}
