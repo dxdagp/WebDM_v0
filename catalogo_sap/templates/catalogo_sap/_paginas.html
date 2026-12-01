@@ -1,8 +1,18 @@
 {# Paginación que conserva los filtros de la búsqueda (filtros_url viene de la vista, sin "pagina"). #}
 {% if pagina.has_other_pages %}
-<nav class="d-flex align-items-center gap-2 mt-3 small">
+<nav class="d-flex flex-wrap align-items-center gap-2 {% if lugar == 'arriba' %}mb-2{% else %}mt-3{% endif %} small" aria-label="Páginas">
   {% if pagina.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?{{ filtros_url }}&pagina={{ pagina.previous_page_number }}">← Anterior</a>{% endif %}
-  <span class="text-secondary">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+  {# Ir a una página: es un formulario GET normal. Los campos ocultos repiten los filtros de la URL #}
+  {# (todo menos "pagina" y "exportar") para que al saltar no se pierda la búsqueda. Sin JavaScript. #}
+  <form method="get" class="d-flex align-items-center gap-1">
+    {% for nombre, valores in request.GET.lists %}{% if nombre != "pagina" and nombre != "exportar" %}{% for v in valores %}
+    <input type="hidden" name="{{ nombre }}" value="{{ v }}">{% endfor %}{% endif %}{% endfor %}
+    <label class="text-secondary" for="ir-pagina-{{ lugar|default:'abajo' }}">Página</label>
+    <input id="ir-pagina-{{ lugar|default:'abajo' }}" class="form-control form-control-sm" style="width: 6em" type="number" name="pagina"
+           min="1" max="{{ pagina.paginator.num_pages }}" value="{{ pagina.number }}" required>
+    <span class="text-secondary">de {{ pagina.paginator.num_pages }}</span>
+    <button type="submit" class="btn btn-sm btn-outline-primary">Ir</button>
+  </form>
   {% if pagina.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?{{ filtros_url }}&pagina={{ pagina.next_page_number }}">Siguiente →</a>{% endif %}
 </nav>
 {% endif %}

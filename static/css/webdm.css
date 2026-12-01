@@ -20,9 +20,10 @@ body { background: #F5F6F8; color: #1F2328; }
 .wd-grupo a.activa { background: #E8EFFC; color: #1D4ED8; font-weight: 600; }
 .wd-proximamente { color: #8C959F; cursor: default; }
 .wd-proximamente small { font-size: 11px; }
-.wd-salir { margin-top: auto; padding-top: 16px; border-top: 1px solid #EAEEF2; }
-.wd-salir button { width: 100%; text-align: left; background: none; border: 0; color: #A40E26; padding: 10px 12px; border-radius: 6px; }
-.wd-salir button:hover { background: #FFF1F0; }
+/* Cerrar sesión va en el bloque del usuario, debajo de "Cambiar contraseña" (Dave, 1-dic-2026). */
+.wd-salir { margin: 0; }
+.wd-salir button { background: none; border: 0; padding: 0; font-size: 12px; color: #A40E26; text-decoration: underline; }
+.wd-salir button:hover { color: #82071E; }
 
 /* --- Tabla tipo Excel ---------------------------------------------------- */
 /* Tabla de captura con aspecto de hoja de Excel (pedido de Dave, 28-nov-2026):
