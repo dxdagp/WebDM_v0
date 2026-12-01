@@ -1,2 +1,3 @@
 {% if m.origen == "IMPORT" %}<span class="badge text-bg-info">IMPORT</span> {{ m.creado_por }}{% if m.importacion %} · {{ m.importacion.fecha|date:"d/m/Y" }}{% endif %}
+{% elif m.origen == "ADMIN" %}<span class="badge text-bg-secondary">ADMIN</span> Creado por administrador · {{ m.creado|date:"d/m/Y" }}
 {% else %}<span class="badge text-bg-success">WEBDM</span> {{ m.folio_origen }}{% endif %}

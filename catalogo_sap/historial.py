@@ -7,7 +7,7 @@ catalogo_sap_historialmaterial; importar usa bulk_create (un INSERT con muchos V
 from .models import HistorialMaterial, MaterialSAP
 
 H = HistorialMaterial.Tipo
-WEBDM, IMPORT = MaterialSAP.Origen.WEBDM, MaterialSAP.Origen.IMPORT
+WEBDM, IMPORT, ADMIN = MaterialSAP.Origen.WEBDM, MaterialSAP.Origen.IMPORT, MaterialSAP.Origen.ADMIN
 
 
 def _de_partida(partida):
@@ -48,6 +48,23 @@ def correccion_codigo(material, usuario, partida, antes, despues):
     return HistorialMaterial.objects.create(
         material=material, tipo=H.CORRECCION_CODIGO, usuario=usuario, campo="Código SAP", antes=antes, despues=despues,
         **_de_partida(partida))
+
+
+def alta_admin(material, usuario, centros, nuevo):
+    """Material o servicio dado de alta (nuevo=True) o ampliado a Centros en Administración.
+
+    centros = códigos de los Centros agregados en la pantalla, en orden. En un alta, el primer
+    Centro es el alta y los demás, ampliaciones; al editar, todos son ampliaciones.
+    Solicitó = "Solicitado por" de la ficha; Atendió = el administrador que guardó.
+    Un solo INSERT ... VALUES (...), (...) para todos los renglones.
+    """
+    base = {"material": material, "origen": ADMIN, "folio": "ADMIN", "solicitante_id": material.creado_por_id,
+            "usuario": usuario}
+    tipos = [H.ALTA if nuevo and i == 0 else H.AMPLIACION for i in range(len(centros))]
+    movimientos = [HistorialMaterial(tipo=tipo, centro=centro, **base) for tipo, centro in zip(tipos, centros)]
+    if nuevo and not centros:  # servicio, o material guardado aún sin Centros
+        movimientos.append(HistorialMaterial(tipo=H.ALTA, **base))
+    return HistorialMaterial.objects.bulk_create(movimientos)
 
 
 def borrado_admin(material, usuario, antes, despues):

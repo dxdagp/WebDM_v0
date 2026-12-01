@@ -4,6 +4,7 @@ Es una copia de consulta de los materiales y servicios que ya existen en SAP:
 qué código tienen y en qué Centros existen. Se llena de dos formas:
 1. Importando un TXT exportado de SAP (origen IMPORT).
 2. Cuando DM termina una partida de alta en WebDM (origen WEBDM).
+3. A mano, en Administración (origen ADMIN, folio "ADMIN"; pedido de Dave, 1-dic-2026).
 """
 
 from django.conf import settings
@@ -23,6 +24,8 @@ class MaterialSAP(models.Model):
     class Origen(models.TextChoices):
         IMPORT = "IMPORT", "Importado de SAP"
         WEBDM = "WEBDM", "Alta en WebDM"
+        # Alta a mano en Administración (Dave, 1-dic-2026): no viene de una solicitud ni de un TXT.
+        ADMIN = "ADMIN", "Creado por administrador"
 
     codigo = models.CharField("Código SAP", max_length=6, validators=[validar_codigo_sap])
     descripcion = models.CharField("descripción", max_length=40)
@@ -45,7 +48,8 @@ class MaterialSAP(models.Model):
     peticion_borrado = models.CharField("petición de borrado", max_length=1, blank=True)
     es_servicio = models.BooleanField(default=False)
     origen = models.CharField(max_length=10, choices=Origen.choices)
-    folio_origen = models.CharField("folio de origen", max_length=30, blank=True, help_text="Solo para origen WEBDM.")
+    folio_origen = models.CharField("folio de origen", max_length=30, blank=True,
+                                    help_text='Folio de la solicitud (WEBDM) o "ADMIN" si se creó en Administración.')
     # La partida que dio de alta el material (origen WEBDM): de ahí salen sus imágenes.
     partida_origen = models.OneToOneField("solicitudes.Partida", on_delete=models.SET_NULL, null=True, blank=True,
                                           related_name="material_catalogo")
