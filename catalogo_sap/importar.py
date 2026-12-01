@@ -4,8 +4,8 @@ Formato del archivo:
 - Texto separado por tabuladores, en UTF-8 (con o sin BOM), con renglón de encabezados.
 - Las columnas pueden venir en cualquier orden; las que no se conocen se ignoran.
 - MATERIALES (un renglón por material y Centro):
-    CODIGO_SAP, DESCRIPCION, CENTRO, TIPO_MATERIAL, UMB, GRUPO_COMPRAS, GRUPO_ARTICULOS,
-    CATEGORIA_VALORACION, CEBE, ALMACEN; opcionales NO_PARTE_ORIGINAL, STATUS (ZB = bloqueado, vacío = desbloqueado)
+    CODIGO_SAP, DESCRIPCION, CENTRO, ALMACEN, TIPO_MATERIAL, UMB, GRUPO_COMPRAS, GRUPO_ARTICULOS,
+    CATEGORIA_VALORACION, CEBE; opcionales NO_PARTE_ORIGINAL, STATUS (ZB = bloqueado, vacío = desbloqueado)
     y PETICION_BORRADO (X = marcado para borrado, vacío = no; es del material, igual en todos sus renglones).
 - SERVICIOS (un renglón por servicio; no dependen de un Centro):
     CODIGO_SAP, DESCRIPCION, TIPO_MATERIAL, UMB, GRUPO_ARTICULOS.
@@ -50,8 +50,8 @@ from .models import ErrorImportacion, Importacion, MaterialCentro, MaterialSAP
 # Columnas por catálogo, en el orden recomendado para el archivo.
 COLUMNAS = {
     "MATERIALES": {
-        "obligatorias": ["CODIGO_SAP", "DESCRIPCION", "CENTRO", "TIPO_MATERIAL", "UMB", "GRUPO_COMPRAS",
-                         "GRUPO_ARTICULOS", "CATEGORIA_VALORACION", "CEBE", "ALMACEN"],
+        "obligatorias": ["CODIGO_SAP", "DESCRIPCION", "CENTRO", "ALMACEN", "TIPO_MATERIAL", "UMB", "GRUPO_COMPRAS",
+                         "GRUPO_ARTICULOS", "CATEGORIA_VALORACION", "CEBE"],
         "opcionales": ["NO_PARTE_ORIGINAL", "STATUS", "PETICION_BORRADO"],
     },
     "SERVICIOS": {
