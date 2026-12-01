@@ -8,23 +8,25 @@ from django.urls import reverse
 
 from catalogo_sap.importar import ArchivoInvalido, importar
 from catalogo_sap.models import HistorialMaterial, Importacion, MaterialCentro, MaterialSAP
-from catalogos.models import UMB, GrupoArticulos, GrupoCompras, TipoMaterial
+from catalogos.models import UMB, Almacen, GrupoArticulos, GrupoCompras, TipoMaterial
 from solicitudes.tests.datos import crear_catalogos, crear_usuario
 
 # Materiales: los renglones de prueba llevan CODIGO, DESCRIPCION, CENTRO, TIPO, UMB, NO_PARTE, OTRA;
-# txt() les agrega al final GRUPO_COMPRAS, GRUPO_ARTICULOS, CATEGORIA_VALORACION y CEBE, válidos en WebDM
-# (el CeBe es el del Centro del renglón: CEBE-MTTU, CEBE-MEIX).
+# txt() les agrega al final GRUPO_COMPRAS, GRUPO_ARTICULOS, CATEGORIA_VALORACION, CEBE y ALMACEN, válidos en WebDM
+# (el CeBe es el del Centro del renglón: CEBE-MTTU, CEBE-MEIX; el almacén RC01 existe en los dos Centros).
 ENCABEZADOS = ("CODIGO_SAP\tDESCRIPCION\tCENTRO\tTIPO_MATERIAL\tUMB\tNO_PARTE_ORIGINAL\tOTRA"
-               "\tGRUPO_COMPRAS\tGRUPO_ARTICULOS\tCATEGORIA_VALORACION\tCEBE")
+               "\tGRUPO_COMPRAS\tGRUPO_ARTICULOS\tCATEGORIA_VALORACION\tCEBE\tALMACEN")
 # Servicios: CODIGO, DESCRIPCION, TIPO, UMB; txt() agrega el GRUPO_ARTICULOS GA1.
 ENCABEZADOS_SERVICIOS = "CODIGO_SAP\tDESCRIPCION\tTIPO_MATERIAL\tUMB\tGRUPO_ARTICULOS"
 
 
 def con_extra(renglon):
-    if renglon.count("\t") >= 10:  # ya trae sus propias columnas extra
+    if renglon.count("\t") >= 11:  # ya trae todas sus columnas, almacén incluido
         return renglon
+    if renglon.count("\t") == 10:  # trae sus propios grupos, categoría y CeBe; falta el almacén
+        return renglon + "\tRC01"
     centro = renglon.split("\t")[2] if renglon.count("\t") >= 2 else ""
-    return renglon + f"\tG01\tGA1\tCV1\tCEBE-{centro}"
+    return renglon + f"\tG01\tGA1\tCV1\tCEBE-{centro}\tRC01"
 
 
 def txt(*renglones, encabezados=ENCABEZADOS, codificacion="utf-8"):
@@ -103,11 +105,38 @@ class ImportarTests(TestCase):
     def test_material_y_centro_que_ya_existen_no_se_cargan(self):
         self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t")
         imp = self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t", "123456\tFILTRO\tMEIX\tZRA\tPZA\t\t")
-        # MTTU ya estaba: error. MEIX es nuevo: se agrega al MISMO material.
-        self.assertEqual((imp.importados, imp.errores), (1, 1))
-        self.assertIn("ya existe en WebDM para el Centro MTTU", self.errores(imp)[0][1])
+        # MTTU ya estaba con el mismo almacén: sin cambios. MEIX es nuevo: se agrega al MISMO material.
+        self.assertEqual((imp.importados, imp.actualizados, imp.sin_cambios, imp.errores), (1, 0, 1, 0))
         m = MaterialSAP.objects.get()
         self.assertEqual(sorted(m.centros.values_list("centro__codigo", flat=True)), ["MEIX", "MTTU"])
+
+    def test_almacen_del_centro(self):
+        # Dave (1-dic-2026): el almacén se pide y debe existir, activo, en el Centro del renglón.
+        Almacen.objects.create(centro=self.c["mttu"], codigo="RC02")
+        Almacen.objects.create(centro=self.c["mttu"], codigo="RC09", activo=False)
+        imp = self.importa(
+            "111111\tA\tMTTU\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MTTU\trc02",  # bueno (minúsculas se suben)
+            "222222\tB\tMEIX\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MEIX\tRC02",  # RC02 es de MTTU, no de MEIX
+            "333333\tC\tMTTU\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MTTU\tRC09",  # inactivo
+            "444444\tD\tMTTU\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MTTU\t",      # vacío
+        )
+        self.assertEqual((imp.importados, imp.errores), (1, 3))
+        m = dict(self.errores(imp))
+        self.assertIn("No existe en WebDM: Almacén RC02 en MEIX.", m[3])
+        self.assertIn("Almacén RC09 en MTTU", m[4])
+        self.assertIn("Faltan datos obligatorios: ALMACEN.", m[5])
+        self.assertEqual(MaterialCentro.objects.get().almacen, "RC02")
+        # Reimportar con otro almacén: se actualiza y queda en el historial como modificación.
+        imp = self.importa("111111\tA\tMTTU\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MTTU\tRC01")
+        self.assertEqual((imp.importados, imp.actualizados, imp.errores), (0, 1, 0))
+        self.assertEqual(MaterialCentro.objects.get().almacen, "RC01")
+        self.assertEqual(list(HistorialMaterial.objects.filter(tipo="MODIFICACION").values_list("centro", "campo", "antes", "despues")),
+                         [("MTTU", "Almacén", "RC02", "RC01")])
+
+    def test_faltan_columna_almacen(self):
+        with self.assertRaisesMessage(ArchivoInvalido, "ALMACEN"):
+            self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t\tG01\tGA1\tCV1\tCEBE-MTTU",
+                         encabezados=ENCABEZADOS.rsplit("\tALMACEN", 1)[0])
 
     def test_material_existente_en_otro_centro_debe_coincidir(self):
         self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t")
@@ -170,7 +199,7 @@ class ImportarTests(TestCase):
 
     def test_bom_y_columnas_en_otro_orden(self):
         datos = ("\ufeffUMB\tCEBE\tCENTRO\tCODIGO_SAP\tGRUPO_COMPRAS\tTIPO_MATERIAL\tGRUPO_ARTICULOS\tDESCRIPCION"
-                 "\tCATEGORIA_VALORACION\nPZA\tCEBE-MTTU\tMTTU\t123456\tG01\tZRA\tGA1\tÑandú\tCV1\n")
+                 "\tCATEGORIA_VALORACION\tALMACEN\nPZA\tCEBE-MTTU\tMTTU\t123456\tG01\tZRA\tGA1\tÑandú\tCV1\tRC01\n")
         imp = importar(BytesIO(datos.encode("utf-8")), "a.txt", self.dm)
         self.assertEqual(imp.importados, 1)
         self.assertEqual(MaterialSAP.objects.get().descripcion, "ÑANDU")
@@ -248,7 +277,8 @@ class EjemplosTests(TestCase):
 
         self.assertEqual(sube("catalogo-materiales-ejemplo.txt", "MATERIALES"), (2, 3))
         self.assertEqual(sube("catalogo-servicios-ejemplo.txt", "SERVICIOS"), (3, 0))
-        self.assertEqual(sube("catalogo-materiales-otro-centro.txt", "MATERIALES"), (1, 2))
+        # 310001 en MTTU ya estaba con el mismo almacén: sin cambios, ya no es error.
+        self.assertEqual(sube("catalogo-materiales-otro-centro.txt", "MATERIALES"), (1, 1))
         m = MaterialSAP.objects.get(codigo="310001", es_servicio=False)
         self.assertEqual(sorted(m.centros.values_list("centro__codigo", flat=True)), ["MEIX", "MTTU"])
 

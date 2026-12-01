@@ -12,14 +12,14 @@ from solicitudes.tests.datos import crear_usuario
 from .test_importar import catalogos_para_importar
 
 CABECERA = ("CODIGO_SAP\tDESCRIPCION\tCENTRO\tTIPO_MATERIAL\tUMB\tGRUPO_COMPRAS\tGRUPO_ARTICULOS"
-            "\tCATEGORIA_VALORACION\tCEBE\tSTATUS\tPETICION_BORRADO")
+            "\tCATEGORIA_VALORACION\tCEBE\tALMACEN\tSTATUS\tPETICION_BORRADO")
 
 
 def archivo(*renglones, cabecera=CABECERA):
     """Cada renglón: (código, Centro, status, petición de borrado). Lo demás es válido en WebDM."""
     lineas = [cabecera]
     for codigo, centro, status, borrado in renglones:
-        datos = [codigo, "BALATA", centro, "ZRA", "PZA", "G01", "GA1", "CV1", f"CEBE-{centro}", status, borrado]
+        datos = [codigo, "BALATA", centro, "ZRA", "PZA", "G01", "GA1", "CV1", f"CEBE-{centro}", "RC01", status, borrado]
         lineas.append("\t".join(datos[:len(cabecera.split("\t"))]))
     return BytesIO("\n".join(lineas).encode())
 
@@ -63,12 +63,14 @@ class ImportarStatusTests(TestCase):
         imp = self.importa(("310001", "MTTU", "ZB", "X"))
         self.assertEqual((imp.actualizados, imp.sin_cambios, imp.errores), (0, 1, 0))
 
-    def test_sin_las_columnas_sigue_la_regla_anterior(self):
+    def test_sin_las_columnas_no_se_tocan(self):
+        # Sin STATUS ni PETICION_BORRADO en el archivo, esos datos se quedan como están.
+        self.importa(("310001", "MTTU", "ZB", "X"))
         cabecera = CABECERA.rsplit("\tSTATUS", 1)[0]
-        self.importa(("310001", "MTTU", "", ""), cabecera=cabecera)
         imp = self.importa(("310001", "MTTU", "", ""), cabecera=cabecera)
-        self.assertEqual(imp.errores, 1)
-        self.assertIn("no se cargó", imp.detalle_errores.get().mensaje)
+        self.assertEqual((imp.importados, imp.actualizados, imp.sin_cambios, imp.errores), (0, 0, 1, 0))
+        self.assertEqual(MaterialCentro.objects.get().status, "ZB")
+        self.assertEqual(MaterialSAP.objects.get().peticion_borrado, "X")
 
 
 class PantallasTests(TestCase):
