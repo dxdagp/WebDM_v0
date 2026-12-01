@@ -49,6 +49,12 @@ class AltaAdminTests(TestCase):
         self.assertEqual(movs, [("ALTA", "ADMIN", "ADMIN", self.c["mttu"].codigo, self.sol.pk, self.admin.pk),
                                 ("AMPLIACION", "ADMIN", "ADMIN", self.c["meix"].codigo, self.sol.pk, self.admin.pk)])
 
+    def test_servicio_sin_iconos_de_usuario(self):
+        html = self.client.get(reverse("admin:catalogo_sap_serviciocatalogo_add")).content.decode()
+        self.assertIn("Solicitado por", html)
+        for accion in ("change_", "add_", "delete_", "view_"):
+            self.assertNotIn(f'id="{accion}id_creado_por"', html)
+
     def test_alta_de_servicio(self):
         datos = {"codigo": "900001", "descripcion": "LAVADO", "tipo_material": "ZSA", "creado_por": self.sol.pk,
                  **INLINES_VACIOS}
