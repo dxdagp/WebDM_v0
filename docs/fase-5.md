@@ -1,5 +1,7 @@
 # Fase 5: despliegue en Ubuntu dentro de la intranet
 
+> Procedimiento completo de instalación tal como quedó en producción (incluida la CA interna, logos y actualizaciones): [guia-instalacion-servidor.md](guia-instalacion-servidor.md).
+
 Decisión de Dave (30-nov-2026): por ahora WebDM se instala en un servidor Ubuntu **dentro de la intranet**. El acceso por internet queda para después (la opción recomendada entonces es Cloudflare Tunnel).
 
 Supuestos de esta guía (cámbialos si tu caso es otro):
