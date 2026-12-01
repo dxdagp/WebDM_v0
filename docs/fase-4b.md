@@ -40,7 +40,7 @@ python manage.py runserver
 **Materiales**, un renglón por material y Centro:
 
 ```
-CODIGO_SAP	DESCRIPCION	CENTRO	TIPO_MATERIAL	UMB	GRUPO_COMPRAS	GRUPO_ARTICULOS	CATEGORIA_VALORACION	CEBE	NO_PARTE_ORIGINAL
+CODIGO_SAP	DESCRIPCION	CENTRO	ALMACEN	TIPO_MATERIAL	UMB	GRUPO_COMPRAS	GRUPO_ARTICULOS	CATEGORIA_VALORACION	CEBE	NO_PARTE_ORIGINAL
 ```
 
 Todas son obligatorias menos `NO_PARTE_ORIGINAL`.
@@ -58,7 +58,7 @@ Las columnas pueden venir en cualquier orden y las desconocidas se ignoran. En E
 | Dato | Tabla | Por qué |
 | --- | --- | --- |
 | Descripción, Tipo, UMB, No. Parte, Grupo de artículos | `catalogo_sap_materialsap` | Son del material, igual en todos los Centros. |
-| Grupo de compras, Categoría de valoración, CeBe | `catalogo_sap_materialcentro` | En SAP dependen del Centro. |
+| Grupo de compras, Categoría de valoración, CeBe, Almacén | `catalogo_sap_materialcentro` | En SAP dependen del Centro. |
 
 Un código tiene **una** descripción y **un** grupo de artículos, en materiales y en servicios. Si el archivo trae distintos para el mismo código, no se carga ninguno de sus renglones. Si el código ya existe en WebDM (otro Centro), deben coincidir con los que ya tiene.
 
@@ -74,6 +74,7 @@ Cada valor debe existir (y estar activo) en WebDM:
 | GRUPO_ARTICULOS | Grupos de artículos |
 | CATEGORIA_VALORACION | Categorías de valoración, **del mismo tipo de material** |
 | GRUPO_COMPRAS | Grupos de compras **de ese Centro** |
+| ALMACEN | Almacenes **de ese Centro** (ver [almacen-importacion.md](almacen-importacion.md)) |
 | CEBE | Debe ser igual al CeBe del Centro |
 
 Si algo no existe, el mensaje dice todo lo que falta de una vez, por ejemplo `No existe en WebDM: UMB CAJA, Grupo de artículos GA9.`

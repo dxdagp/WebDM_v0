@@ -4,7 +4,7 @@ Formato del archivo:
 - Texto separado por tabuladores, en UTF-8 (con o sin BOM), con renglón de encabezados.
 - Las columnas pueden venir en cualquier orden; las que no se conocen se ignoran.
 - MATERIALES (un renglón por material y Centro):
-    CODIGO_SAP, DESCRIPCION, CENTRO, TIPO_MATERIAL, UMB, GRUPO_COMPRAS, GRUPO_ARTICULOS,
+    CODIGO_SAP, DESCRIPCION, CENTRO, ALMACEN, TIPO_MATERIAL, UMB, GRUPO_COMPRAS, GRUPO_ARTICULOS,
     CATEGORIA_VALORACION, CEBE; opcionales NO_PARTE_ORIGINAL, STATUS (ZB = bloqueado, vacío = desbloqueado)
     y PETICION_BORRADO (X = marcado para borrado, vacío = no; es del material, igual en todos sus renglones).
 - SERVICIOS (un renglón por servicio; no dependen de un Centro):
@@ -14,10 +14,11 @@ Reglas (confirmadas por Dave el 28-nov-2026):
 - Cada renglón se valida por separado; los buenos se importan aunque otros fallen.
 - Los valores se validan contra los catálogos de WebDM (activos): Tipo de material, UMB,
   Grupo de artículos, Categoría de valoración (del mismo tipo de material), Grupo de compras
-  del Centro, y el CeBe debe ser el del Centro.
+  del Centro, Almacén del Centro (Dave, 1-dic-2026), y el CeBe debe ser el del Centro.
 - Materiales: si la combinación Código + Centro ya existe en WebDM, el renglón no se carga de nuevo,
-  PERO si el archivo trae STATUS o PETICION_BORRADO se ACTUALIZAN esos dos datos (Dave, 30-nov-2026):
-  así un bloqueo hecho directo en SAP llega a WebDM. Cada cambio queda en el historial del material.
+  pero se ACTUALIZAN su Almacén y, si el archivo trae las columnas, su STATUS y la PETICION_BORRADO
+  (Dave, 30-nov y 1-dic-2026): así un cambio hecho directo en SAP llega a WebDM. Cada cambio queda en
+  el historial del material.
 - PETICION_BORRADO es del material: si los renglones de un código traen valores distintos, no se importa ninguno.
   Si el código ya existe pero en OTRO Centro, se agrega el Centro al material existente
   (su descripción y grupo de artículos deben coincidir con los que ya tiene).
@@ -40,7 +41,7 @@ from dataclasses import dataclass, field
 
 from django.db import IntegrityError, transaction
 
-from catalogos.models import UMB, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial
+from catalogos.models import UMB, Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial
 from solicitudes.normalizar import texto_sap
 
 from . import historial
@@ -49,7 +50,7 @@ from .models import ErrorImportacion, Importacion, MaterialCentro, MaterialSAP
 # Columnas por catálogo, en el orden recomendado para el archivo.
 COLUMNAS = {
     "MATERIALES": {
-        "obligatorias": ["CODIGO_SAP", "DESCRIPCION", "CENTRO", "TIPO_MATERIAL", "UMB", "GRUPO_COMPRAS",
+        "obligatorias": ["CODIGO_SAP", "DESCRIPCION", "CENTRO", "ALMACEN", "TIPO_MATERIAL", "UMB", "GRUPO_COMPRAS",
                          "GRUPO_ARTICULOS", "CATEGORIA_VALORACION", "CEBE"],
         "opcionales": ["NO_PARTE_ORIGINAL", "STATUS", "PETICION_BORRADO"],
     },
@@ -59,7 +60,7 @@ COLUMNAS = {
     },
 }
 LARGO_MAXIMO = {"TIPO_MATERIAL": 10, "UMB": 10, "GRUPO_COMPRAS": 20, "GRUPO_ARTICULOS": 20,
-                "CATEGORIA_VALORACION": 20, "CEBE": 20}
+                "CATEGORIA_VALORACION": 20, "CEBE": 20, "ALMACEN": 20}
 TIPOS_SOLO_SERVICIO = {"ZSA"}
 STATUS_VALIDOS = {"", "ZB"}  # Status del material en el Centro (Dave, 30-nov-2026)
 BORRADO_VALIDOS = {"", "X"}  # Petición de borrado en el Centro
@@ -86,6 +87,7 @@ class PorCentro:
     id: int
     material_id: int
     status: str
+    almacen: str
 
 
 @dataclass
@@ -98,6 +100,7 @@ class Referencias:
     grupos_articulos: set
     categorias: set  # (tipo de material, categoría)
     grupos_compras: set  # (id de Centro, grupo de compras)
+    almacenes: set  # (id de Centro, almacén)
 
     @classmethod
     def cargar(cls, servicios):
@@ -108,10 +111,10 @@ class Referencias:
         }
         if not servicios:
             por_id = {e.id: e for e in existentes.values()}
-            for mc_id, material_id, centro_id, status in MaterialCentro.objects.values_list(
-                    "id", "material_id", "centro_id", "status"):
+            for mc_id, material_id, centro_id, status, almacen in MaterialCentro.objects.values_list(
+                    "id", "material_id", "centro_id", "status", "almacen"):
                 if material_id in por_id:
-                    por_id[material_id].centros[centro_id] = PorCentro(mc_id, material_id, status)
+                    por_id[material_id].centros[centro_id] = PorCentro(mc_id, material_id, status, almacen)
 
         def codigos(modelo):
             return {c.upper() for c in modelo.objects.filter(activo=True).values_list("codigo", flat=True)}
@@ -126,6 +129,10 @@ class Referencias:
                         .values_list("tipo_material__codigo", "codigo")},
             grupos_compras={(ce, c.upper()) for ce, c in GrupoCompras.objects.filter(activo=True)
                             .values_list("centro_id", "codigo")},
+            # Igual que el grupo de compras: el almacén debe existir (activo) EN EL CENTRO del renglón.
+            #   SELECT centro_id, codigo FROM catalogos_almacen WHERE activo = true;
+            almacenes={(ce, c.upper()) for ce, c in Almacen.objects.filter(activo=True)
+                       .values_list("centro_id", "codigo")},
         )
 
 
@@ -191,6 +198,8 @@ def _contra_catalogos(datos, centro, ref, servicios):
             malos.append(f"Categoría de valoración {datos['CATEGORIA_VALORACION']} para {tipo}")
         if (centro.pk, datos["GRUPO_COMPRAS"]) not in ref.grupos_compras:
             malos.append(f"Grupo de compras {datos['GRUPO_COMPRAS']} en {centro.codigo}")
+        if (centro.pk, datos["ALMACEN"]) not in ref.almacenes:
+            malos.append(f"Almacén {datos['ALMACEN']} en {centro.codigo}")
     errores = ["No existe en WebDM: " + ", ".join(malos) + "."] if malos else []
     if not servicios and datos["CEBE"] != (centro.centro_beneficio or "").upper():
         errores.append(f"El CeBe de {centro.codigo} es {centro.centro_beneficio or '(vacío)'}, no {datos['CEBE']}.")
@@ -243,10 +252,8 @@ def _validar_renglones(lector, indice, columnas, ref, servicios):
             pass
         elif existente and servicios:
             mensaje = "El código ya existe en el catálogo de servicios."
-        elif existente and centro.pk in existente.centros and not ({"STATUS", "PETICION_BORRADO"} & indice.keys()):
-            mensaje = f"El material ya existe en WebDM para el Centro {centro.codigo}; no se cargó."
         elif existente and centro.pk in existente.centros:
-            # Ya existe y el archivo trae Status o Petición de borrado: se actualizan (paso 3).
+            # Ya existe: no se carga de nuevo, solo se actualizan Almacén, Status y Petición de borrado (paso 3).
             resultado.buenos.append(Renglon(linea, codigo, descripcion, centro, datos, existente.centros[centro.pk]))
             continue
         else:
@@ -302,12 +309,14 @@ def _validar_entre_renglones(resultado, existentes):
 def _actualizar_existentes(importacion, renglones, indice, existentes):
     """Lo que ya existía y el archivo trae distinto (solo de las columnas que vienen en el archivo):
 
-    - Status de un Material + Centro que ya estaba en WebDM.
+    - Almacén y Status de un Material + Centro que ya estaba en WebDM.
     - Petición de borrado de un material que ya estaba en WebDM (es del material, no del Centro).
 
     bulk_update manda UN UPDATE por lote con CASE:
-        UPDATE catalogo_sap_materialcentro SET status = CASE WHEN id = 15 THEN 'ZB' WHEN id = 16 THEN '' END
-        WHERE id IN (15, 16)
+        UPDATE catalogo_sap_materialcentro
+           SET status  = CASE WHEN id = 15 THEN 'ZB'   WHEN id = 16 THEN ''     END,
+               almacen = CASE WHEN id = 15 THEN 'RC01' WHEN id = 16 THEN 'RC02' END
+         WHERE id IN (15, 16)
     Devuelve (renglones con algún cambio, renglones de Material + Centro existente que venían igual).
     """
     centros, materiales, historial_ = [], {}, []
@@ -319,15 +328,24 @@ def _actualizar_existentes(importacion, renglones, indice, existentes):
             materiales[r.codigo] = MaterialSAP(id=e.id, peticion_borrado=r.datos["PETICION_BORRADO"])
             historial_.append((e.id, "", "Petición de borrado", e.peticion_borrado, r.datos["PETICION_BORRADO"]))
             cambio = True
-        if r.existente and "STATUS" in indice and r.existente.status != r.datos["STATUS"]:
-            centros.append(MaterialCentro(id=r.existente.id, status=r.datos["STATUS"]))
-            historial_.append((r.existente.material_id, r.centro.codigo, "Status", r.existente.status, r.datos["STATUS"]))
-            cambio = True
+        if r.existente:
+            # Se manda el renglón completo (status y almacén) aunque cambie solo uno: el que no cambia
+            # lleva su valor actual, así bulk_update no lo pisa con vacío.
+            mc = MaterialCentro(id=r.existente.id, status=r.existente.status, almacen=r.existente.almacen)
+            if "STATUS" in indice and mc.status != r.datos["STATUS"]:
+                historial_.append((r.existente.material_id, r.centro.codigo, "Status", mc.status, r.datos["STATUS"]))
+                mc.status = r.datos["STATUS"]
+            if mc.almacen != r.datos["ALMACEN"]:
+                historial_.append((r.existente.material_id, r.centro.codigo, "Almacén", mc.almacen, r.datos["ALMACEN"]))
+                mc.almacen = r.datos["ALMACEN"]
+            if (mc.status, mc.almacen) != (r.existente.status, r.existente.almacen):
+                centros.append(mc)
+                cambio = True
         if cambio:
             actualizados += 1
         elif r.existente:
             sin_cambios += 1
-    MaterialCentro.objects.bulk_update(centros, ["status"], batch_size=LOTE)
+    MaterialCentro.objects.bulk_update(centros, ["status", "almacen"], batch_size=LOTE)
     MaterialSAP.objects.bulk_update(materiales.values(), ["peticion_borrado"], batch_size=LOTE)
     historial.status_importado(importacion, historial_)
     return actualizados, sin_cambios
@@ -369,11 +387,12 @@ def importar(archivo, nombre, usuario, catalogo=Importacion.Catalogo.MATERIALES)
         # bulk_create: un INSERT con muchos VALUES (…), (…) por lote, en vez de uno por material.
         # En PostgreSQL devuelve los id generados (RETURNING id), que usamos abajo.
         MaterialSAP.objects.bulk_create(materiales.values(), batch_size=LOTE)
-        # Solo los materiales tienen Centro (con su grupo de compras, categoría y CeBe).
+        # Solo los materiales tienen Centro (con su grupo de compras, categoría, almacén y CeBe).
         por_centro = [MaterialCentro(material_id=(materiales[r.codigo].pk if r.codigo in materiales
                                                   else ref.existentes[r.codigo].id), centro=r.centro,
                                      grupo_compras=r.datos["GRUPO_COMPRAS"], cebe=r.datos["CEBE"],
-                                     categoria_valoracion=r.datos["CATEGORIA_VALORACION"], status=r.datos["STATUS"])
+                                     categoria_valoracion=r.datos["CATEGORIA_VALORACION"], status=r.datos["STATUS"],
+                                     almacen=r.datos["ALMACEN"])
                       for r in nuevos if r.centro]
         MaterialCentro.objects.bulk_create(por_centro, batch_size=LOTE)
         # Historial de cada material: alta (primer Centro) y ampliaciones (los demás Centros).

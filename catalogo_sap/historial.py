@@ -57,12 +57,13 @@ def borrado_admin(material, usuario, antes, despues):
 
 
 def status_importado(importacion, cambios):
-    """Importación que actualizó Status o Petición de borrado de un Material + Centro que ya existía.
+    """Importación que actualizó Status, Almacén o Petición de borrado de un Material + Centro que ya existía.
 
     cambios = [(id del material, código de Centro o "" si es del material, nombre del dato, antes, después)].
+    El Almacén se anota como Modificación; Status y Petición de borrado, como Status.
     """
     HistorialMaterial.objects.bulk_create([
-        HistorialMaterial(material_id=material_id, tipo=H.STATUS, origen=IMPORT, importacion=importacion,
+        HistorialMaterial(material_id=material_id, tipo=H.MODIFICACION if campo == "Almacén" else H.STATUS, origen=IMPORT, importacion=importacion,
                           folio=importacion.nombre_archivo[:30], usuario_id=importacion.usuario_id, fecha=importacion.fecha,
                           centro=centro, campo=campo, antes=antes, despues=despues)
         for material_id, centro, campo, antes, despues in cambios
