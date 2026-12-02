@@ -1,10 +1,10 @@
-# Seguridad: intentos fallidos, IP real y Nginx (1-dic-2026)
+# Seguridad: intentos fallidos, IP real y Nginx (1-dic-2026; bloqueo hasta restablecer, 2-dic-2026)
 
 Cuatro mejoras del diagnóstico de seguridad que pidió Dave:
 
 | # | Qué | Dónde |
 |---|-----|-------|
-| 1 | Bloqueo tras 5 contraseñas equivocadas en 15 min y registro de cada intento fallido | `usuarios/intentos.py`, tabla `usuarios_intentologin` |
+| 1 | Bloqueo tras 5 contraseñas equivocadas seguidas, hasta que ADMIN restablezca la contraseña, y registro de cada intento fallido | `usuarios/intentos.py`, tabla `usuarios_intentologin` |
 | 4 | La bitácora guarda la IP real de la PC (antes siempre salía 127.0.0.1) | `usuarios/intentos.py` → `ip_cliente()` |
 | 5 | Tope de subida: 200 MB (2 GB en importar y modificación masiva) | `deploy/nginx-webdm.conf` |
 | 6 | HSTS y `server_tokens off` | `deploy/nginx-webdm.conf` |
@@ -13,22 +13,50 @@ Cuatro mejoras del diagnóstico de seguridad que pidió Dave:
 
 **El problema.** "Fuerza bruta" es probar contraseñas una tras otra hasta atinarle. Antes, la pantalla de login aceptaba intentos sin fin: un programa en cualquier PC de la red podía probar miles por minuto contra `/login/` o `/admin/login/`, y nadie se enteraba.
 
-**La regla.** 5 intentos fallidos del **mismo usuario** desde la **misma IP** en **15 minutos** bloquean esa combinación hasta que se cumplan los 15 minutos. Mientras está bloqueado, ni siquiera se revisa la contraseña: aunque escriba la correcta, no entra.
+**La regla.** 5 intentos fallidos seguidos del **mismo usuario** desde la **misma IP** bloquean esa combinación **hasta que ADMIN restablezca su contraseña** (decisión de Dave, 2-dic-2026; la primera versión liberaba a los 15 minutos). Mientras está bloqueado, ni siquiera se revisa la contraseña: aunque escriba la correcta, no entra. El bloqueo no caduca con el tiempo.
 
 - **Por qué usuario + IP.** Si fuera solo por usuario, alguien podría dejar sin acceso a otra persona a propósito, escribiendo mal su contraseña 5 veces. Así, el bloqueo solo afecta a la PC desde la que se estaba probando.
-- **Entrar bien reinicia la cuenta.** Los fallos anteriores al último inicio de sesión correcto ya no cuentan.
+- **"Seguidos"** = desde su último inicio de sesión correcto o desde su último cambio de contraseña, lo que sea más reciente. Entrar bien reinicia la cuenta.
+- **Restablecer la contraseña desbloquea** todas las PCs de ese usuario, porque los fallos anteriores al cambio ya no cuentan.
 - **Mayúsculas.** `Ana`, `ana ` y `ANA` cuentan como el mismo usuario.
 - **Los intentos durante el bloqueo** se registran (con "ya estaba bloqueado" = Sí), pero no alargan el bloqueo.
-- **Si alguien olvidó su contraseña:** ADMIN se la restablece como siempre; el usuario espera a que pasen los 15 minutos y entra con la nueva.
 
-Los números están en `config/settings.py`:
+El número de intentos está en `config/settings.py`:
 
 ```python
 LOGIN_INTENTOS = 5
-LOGIN_BLOQUEO_MINUTOS = 15
 ```
 
-**Cómo se ve.** En el login aparece un aviso amarillo: *"Demasiados intentos fallidos. Por seguridad, espera 15 minuto(s) e intenta de nuevo…"*. El panel (`/admin/`) tiene su propia pantalla de login y lleva el mismo freno.
+**Cómo se ve.** En el login aparece un aviso amarillo: *"Tu usuario quedó bloqueado en esta PC por demasiados intentos fallidos. Pide a un ADMIN que restablezca tu contraseña para volver a entrar."* El panel (`/admin/`) tiene su propia pantalla de login y lleva el mismo freno.
+
+**Cómo desbloquea ADMIN.** Panel → Usuarios. La lista tiene la columna **Bloqueado**, y la ficha del usuario dice *"BLOQUEADO desde 192.168.x.x"*. En la ficha, en **Contraseña**, el botón para restablecerla: se pone una contraseña temporal, el usuario entra con ella y WebDM le pide cambiarla (igual que siempre).
+
+**Si el bloqueado es el único ADMIN** (nadie puede entrar al panel para restablecerla), en el servidor:
+
+```bash
+cd /srv/webdm
+sudo -u webdm .venv/bin/python manage.py changepassword NOMBRE_DEL_USUARIO
+```
+
+`changepassword` también cuenta como cambio de contraseña, así que desbloquea.
+
+### Cómo sabe WebDM cuándo cambió la contraseña
+
+Campo nuevo `Usuario.password_cambiada` (migración `usuarios/0006_password_cambiada`):
+
+```sql
+ALTER TABLE "usuarios_usuario" ADD COLUMN "password_cambiada" timestamp with time zone NULL;
+```
+
+Django llama al método `set_password()` en **todos** los caminos para cambiar una contraseña: el panel, la pantalla Cambiar contraseña y `manage.py changepassword`. En `usuarios/models.py` ese método se amplía para anotar la fecha:
+
+```python
+def set_password(self, raw_password):
+    super().set_password(raw_password)          # lo que Django ya hacía: guardar el hash
+    self.password_cambiada = timezone.now()     # lo nuevo: anotar cuándo
+```
+
+`super()` llama a la versión original de Django; después se agrega una línea. La fecha se guarda en la base junto con la contraseña, en el mismo `save()`. Los usuarios que ya existían tienen el campo vacío (NULL) hasta su próximo cambio de contraseña. Mientras tanto cuentan desde su último inicio de sesión correcto.
 
 **Dónde se consulta.** Panel → Usuarios → **Intentos fallidos de inicio de sesión**. Solo lectura (nadie puede editarlos ni borrarlos desde el panel). Muestra fecha, el usuario **tal como se escribió** (aunque no exista: eso también interesa), IP y navegador. Muchos renglones seguidos de una misma IP = alguien adivinando.
 
@@ -64,10 +92,9 @@ CREATE INDEX "intento_usuario_ip_fecha" ON "usuarios_intentologin" ("usuario", "
 - `inet` es el tipo de PostgreSQL para direcciones IP: rechaza texto que no sea una IP y permite buscar por red (ver ejercicios).
 - El índice `intento_usuario_ip_fecha` es justo el de la consulta del bloqueo, que corre en cada intento de login:
   ```sql
-  SELECT fecha FROM usuarios_intentologin
+  SELECT count(*) FROM usuarios_intentologin
    WHERE usuario = 'ana' AND ip = '192.168.106.25' AND NOT bloqueado
-     AND fecha > now() - interval '15 minutes'
-   ORDER BY fecha;
+     AND fecha > GREATEST(<último inicio correcto>, <usuarios_usuario.password_cambiada>);
   ```
 
 Consultas útiles en `psql`:
@@ -77,22 +104,25 @@ Consultas útiles en `psql`:
 SELECT fecha AT TIME ZONE 'America/Mexico_City' AS fecha, usuario, ip, bloqueado
   FROM usuarios_intentologin ORDER BY fecha DESC LIMIT 20;
 
--- ¿Quién está bloqueado ahora? (5 o más fallos en los últimos 15 min)
-SELECT usuario, ip, count(*) AS fallos, max(fecha) AT TIME ZONE 'America/Mexico_City' AS ultimo
-  FROM usuarios_intentologin
- WHERE NOT bloqueado AND fecha > now() - interval '15 minutes'
- GROUP BY usuario, ip HAVING count(*) >= 5;
+-- ¿Quién está bloqueado? (5 o más fallos seguidos). La columna "Bloqueado" del panel hace lo mismo.
+SELECT i.usuario, i.ip, count(*) AS fallos, max(i.fecha) AT TIME ZONE 'America/Mexico_City' AS ultimo
+  FROM usuarios_intentologin i
+  JOIN usuarios_usuario u ON lower(u.username) = i.usuario
+ WHERE NOT i.bloqueado
+   AND i.fecha > GREATEST(
+         COALESCE(u.password_cambiada, '-infinity'),
+         COALESCE((SELECT max(b.inicio) FROM usuarios_bitacorasesion b WHERE b.usuario_id = u.id), '-infinity'))
+ GROUP BY i.usuario, i.ip HAVING count(*) >= 5;
 
 -- IPs con más fallos en la última semana
 SELECT ip, count(*) FROM usuarios_intentologin
  WHERE fecha > now() - interval '7 days' GROUP BY ip ORDER BY 2 DESC;
 ```
 
-**Desbloquear antes de tiempo** (casi nunca hace falta: son 15 minutos). Marcar los fallos como "ya estaba bloqueado" los saca de la cuenta sin borrar el registro:
+**Desbloquear SIN cambiar la contraseña** (solo para pruebas; lo normal es restablecerla). Se mueve la fecha de "contraseña cambiada" a ahora, y así los fallos anteriores dejan de contar sin borrar el registro:
 
 ```sql
-UPDATE usuarios_intentologin SET bloqueado = true
- WHERE usuario = 'ana' AND NOT bloqueado AND fecha > now() - interval '15 minutes';
+UPDATE usuarios_usuario SET password_cambiada = now() WHERE username = 'ana';
 ```
 
 ## 4. La IP real detrás de Nginx
@@ -140,15 +170,15 @@ python manage.py test usuarios
 python manage.py runserver
 ```
 
-Debe decir `Ran 21 tests ... OK`. Luego abre `http://127.0.0.1:8000/login/`, escribe 5 veces mal la contraseña de un usuario de prueba y, a la sexta, aunque sea la correcta, verás el aviso amarillo. En el panel → **Intentos fallidos de inicio de sesión** aparecen los 5 (y el sexto con "ya estaba bloqueado").
+Debe decir `Ran 24 tests ... OK`. Luego abre `http://127.0.0.1:8000/login/`, escribe 5 veces mal la contraseña de un usuario de prueba y, a la sexta, aunque sea la correcta, verás el aviso amarillo. En el panel → **Intentos fallidos de inicio de sesión** aparecen los 5 (y el sexto con "ya estaba bloqueado").
 
-Para no esperar 15 minutos en la prueba, en `psql`: el `UPDATE` de "Desbloquear antes de tiempo".
+Para desbloquearlo: Panel → Usuarios → ese usuario → restablece su contraseña. Revisa antes que la lista muestre la palomita en **Bloqueado**.
 
 ## Instalar en el servidor (después de fusionar el PR)
 
 Por SSH en `mtutisrv`:
 
-**1. Código y base de datos** (respalda, baja `main`, aplica la migración 0005 y reinicia):
+**1. Código y base de datos** (respalda, baja `main`, aplica las migraciones 0005 y 0006 y reinicia):
 
 ```bash
 sudo /srv/webdm/scripts/actualizar.sh
@@ -185,4 +215,4 @@ SELECT inicio AT TIME ZONE 'America/Mexico_City', ip FROM usuarios_bitacorasesio
 1. En `psql`, ¿qué pasa con `INSERT INTO usuarios_intentologin (fecha, usuario, ip, user_agent, bloqueado) VALUES (now(), 'x', 'no-soy-ip', '', false);`? ¿Quién lo rechaza, Django o PostgreSQL?
 2. Con el tipo `inet` se puede buscar por red: `SELECT * FROM usuarios_intentologin WHERE ip << '192.168.106.0/24';` ¿Qué significa `<<`?
 3. Cambia `LOGIN_INTENTOS` a 3 en `config/settings.py` y corre las pruebas. ¿Cuáles fallan y por qué?
-4. Corre `EXPLAIN SELECT fecha FROM usuarios_intentologin WHERE usuario = 'ana' AND ip = '10.0.0.7' AND fecha > now() - interval '15 minutes';` con la tabla vacía y luego con muchos renglones. ¿Cuándo usa PostgreSQL el índice `intento_usuario_ip_fecha`?
+4. Corre `EXPLAIN SELECT count(*) FROM usuarios_intentologin WHERE usuario = 'ana' AND ip = '10.0.0.7' AND fecha > now() - interval '1 day';` con la tabla vacía y luego con muchos renglones. ¿Cuándo usa PostgreSQL el índice `intento_usuario_ip_fecha`?

@@ -56,26 +56,54 @@ class FrenoTests(TestCase):
 
     def test_quinto_fallo_bloquea_aunque_la_clave_sea_correcta(self):
         respuesta = self.fallar(5)
-        self.assertContains(respuesta, "Demasiados intentos fallidos")
+        self.assertContains(respuesta, "quedó bloqueado")
         respuesta = self.entrar(CLAVE)
         self.assertEqual(respuesta.status_code, 200)  # sigue en el login: no entró
-        self.assertContains(respuesta, "espera 15 minuto(s)")
+        self.assertContains(respuesta, "restablezca tu contraseña")
         self.assertTrue(IntentoLogin.objects.filter(bloqueado=True).exists())
         self.assertFalse(BitacoraSesion.objects.exists())
 
     def test_mayusculas_cuentan_como_el_mismo_usuario(self):
         self.fallar(3, usuario="ANA")
         self.fallar(2, usuario="ana ")
-        self.assertContains(self.entrar(CLAVE), "Demasiados intentos fallidos")
+        self.assertContains(self.entrar(CLAVE), "quedó bloqueado")
 
     def test_el_bloqueo_es_solo_para_esa_ip(self):
         self.fallar(5, ip="10.0.0.66")
         self.assertRedirects(self.entrar(CLAVE, ip="10.0.0.7"), reverse("inicio"), fetch_redirect_response=False)
 
-    def test_despues_de_15_minutos_ya_puede_entrar(self):
+    def test_el_bloqueo_no_caduca_con_el_tiempo(self):
         self.fallar(5)
-        IntentoLogin.objects.update(fecha=timezone.now() - timedelta(minutes=16))
+        IntentoLogin.objects.update(fecha=timezone.now() - timedelta(days=30))
+        self.assertContains(self.entrar(CLAVE), "quedó bloqueado")
+
+    def test_admin_restablece_la_contrasena_y_se_desbloquea(self):
+        self.fallar(5)
+        admin = get_user_model().objects.create_superuser("jefe", "", "clave-de-jefe-123")
+        self.client.force_login(admin)
+        url = reverse("admin:auth_user_password_change", args=[self.usuario.pk])
+        respuesta = self.client.post(url, {"password1": "nueva-clave-456", "password2": "nueva-clave-456",
+                                           "usable_password": "true"})
+        self.assertEqual(respuesta.status_code, 302)
+        self.client.logout()
+        self.assertRedirects(self.entrar("nueva-clave-456"), reverse("inicio"), fetch_redirect_response=False)
+
+    def test_changepassword_tambien_desbloquea(self):
+        # Por si el bloqueado es el único ADMIN: en el servidor, manage.py changepassword.
+        self.fallar(5)
+        self.usuario.set_password(CLAVE)
+        self.usuario.save()
         self.assertRedirects(self.entrar(CLAVE), reverse("inicio"), fetch_redirect_response=False)
+
+    def test_la_ficha_del_panel_dice_desde_que_ip_esta_bloqueado(self):
+        self.fallar(5, ip="10.0.0.66")
+        self.fallar(2, ip="10.0.0.7")
+        admin = get_user_model().objects.create_superuser("jefe", "", "clave-de-jefe-123")
+        self.client.force_login(admin)
+        ficha = self.client.get(reverse("admin:usuarios_usuario_change", args=[self.usuario.pk]))
+        self.assertContains(ficha, "BLOQUEADO desde 10.0.0.66.")
+        lista = self.client.get(reverse("admin:usuarios_usuario_changelist"))
+        self.assertContains(lista, 'field-bloqueado"><img src="/static/admin/img/icon-yes.svg"', count=1)  # solo ana
 
     def test_entrar_bien_reinicia_el_contador(self):
         self.fallar(4)
@@ -87,7 +115,7 @@ class FrenoTests(TestCase):
     def test_el_panel_tambien_bloquea(self):
         url = reverse("admin:login")
         self.fallar(5, url=url)
-        self.assertContains(self.entrar(CLAVE, url=url), "Demasiados intentos fallidos")
+        self.assertContains(self.entrar(CLAVE, url=url), "quedó bloqueado")
 
     def test_bitacora_de_sesiones_guarda_la_ip_real(self):
         self.entrar(CLAVE, ip="192.168.106.25")

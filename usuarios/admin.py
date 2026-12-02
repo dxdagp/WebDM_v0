@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from . import permisos, sesiones
+from . import intentos, permisos, sesiones
 from .models import BitacoraSesion, IntentoLogin, Usuario
 
 
@@ -15,13 +15,14 @@ class UsuarioAdmin(UserAdmin):
     fieldsets = (
         (None, {"fields": ("username", "password")}),
         ("Datos personales", {"fields": ("first_name", "last_name", "email")}),
-        ("Acceso a WebDM", {"fields": ("is_active", "groups", "centros", "debe_cambiar_password")}),
+        ("Acceso a WebDM", {"fields": ("is_active", "bloqueo", "groups", "centros", "debe_cambiar_password")}),
         ("Solo superusuario", {"fields": ("is_superuser",)}),
-        ("Fechas", {"fields": ("last_login", "date_joined")}),
+        ("Fechas", {"fields": ("last_login", "date_joined", "password_cambiada")}),
     )
     # filter_horizontal dibuja dos listas (disponibles / elegidos) para escoger Centros.
     filter_horizontal = UserAdmin.filter_horizontal + ("centros",)
-    list_display = ("username", "first_name", "last_name", "roles", "is_active", "debe_cambiar_password")
+    list_display = ("username", "first_name", "last_name", "roles", "is_active", "bloqueado", "debe_cambiar_password")
+    readonly_fields = ("bloqueo", "password_cambiada")
     list_filter = ("is_active", "groups", "centros")
 
     def get_fieldsets(self, request, obj=None):
@@ -69,6 +70,20 @@ class UsuarioAdmin(UserAdmin):
                 usuario.save(update_fields=["debe_cambiar_password"])
                 sesiones.invalidar(usuario)
         return respuesta
+
+    # --- Bloqueo por intentos fallidos (usuarios/intentos.py) ---
+
+    @admin.display(description="bloqueado", boolean=True)
+    def bloqueado(self, obj):
+        return bool(intentos.ips_bloqueadas(obj))
+
+    @admin.display(description="bloqueo por intentos fallidos")
+    def bloqueo(self, obj):
+        ips = intentos.ips_bloqueadas(obj) if obj and obj.pk else []
+        if not ips:
+            return "No"
+        return (f"BLOQUEADO desde {', '.join(ips)}. Para desbloquearlo, restablece su contraseña "
+                "en el campo Contraseña de esta ficha.")
 
     @admin.display(description="roles")
     def roles(self, obj):

@@ -15,7 +15,7 @@
       <div class="wd-login-tarjeta">
         <h2 class="wd-login-accion">Iniciar sesión</h2>
         {% if form.bloqueado %}
-          {# Bloqueo por demasiados intentos (usuarios/intentos.py): el texto dice cuántos minutos faltan. #}
+          {# Bloqueo por demasiados intentos (usuarios/intentos.py): se libera cuando ADMIN restablece la contraseña. #}
           <div class="alert alert-warning py-2">{{ form.non_field_errors.0 }}</div>
         {% elif form.errors %}
           <div class="alert alert-danger py-2">Usuario o contraseña incorrectos.</div>
