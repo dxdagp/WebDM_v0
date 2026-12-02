@@ -43,10 +43,8 @@ class Centro(models.Model):
         return self.codigo
 
 
-class UbicacionRefaccion(Catalogo):
-    class Meta(Catalogo.Meta):
-        verbose_name = "ubicación de refacción"
-        verbose_name_plural = "ubicaciones de refacción"
+# UbicacionRefaccion se eliminó el 2-dic-2026: la ubicación de la refacción es texto libre
+# (pedido de Dave). Ver docs/ubicacion-libre.md.
 
 
 class UMB(Catalogo):

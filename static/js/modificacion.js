@@ -6,7 +6,8 @@
  * Lo que hace en el navegador (ayuda visual; el servidor vuelve a validar todo):
  *   1. Al escribir el Material, trae su descripción y los valores actuales de cada dato.
  *   2. Al elegir el Dato (y el Centro, si el dato es por Centro), muestra el valor actual
- *      y sugiere valores del catálogo (grupo de artículos, ubicación, almacén, grupo de compras).
+ *      y sugiere valores del catálogo (grupo de artículos, almacén, grupo de compras).
+ *      La ubicación es texto libre: no tiene lista.
  *   3. Pegado desde Excel, de dos formas:
  *      a) Material, Centro, Dato, Valor nuevo (un dato por renglón, como la tabla).
  *      b) Con encabezados: Material, Centro y una columna por dato ("Marca", "Año Modelo"…).

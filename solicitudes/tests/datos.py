@@ -4,7 +4,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 
 from catalogos.models import (
-    Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial, UbicacionRefaccion, UMB,
+    Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial, UMB,
 )
 from io import BytesIO
 
@@ -36,7 +36,7 @@ def crear_catalogos():
     c["almacen"] = Almacen.objects.create(centro=c["mttu"], codigo="RC01", predeterminado=True)
     Almacen.objects.create(centro=c["meix"], codigo="RC01", predeterminado=True)
     c["grupo_compras"] = GrupoCompras.objects.create(centro=c["mttu"], codigo="G01", predeterminado=True)
-    c["ubicacion"] = UbicacionRefaccion.objects.create(codigo="MOTOR", descripcion="Motor")
+    c["ubicacion"] = "MOTOR"  # texto libre desde el 2-dic-2026
     c["umb"] = UMB.objects.create(codigo="PZA", descripcion="Pieza")
     c["grupo_art"] = GrupoArticulos.objects.create(codigo="GA1", descripcion="Filtros")
     c["tipo"] = TipoMaterial.objects.create(codigo="ZRA", descripcion="Refacciones")

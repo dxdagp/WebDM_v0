@@ -14,7 +14,7 @@ Dos niveles de validación (Revisión 3, sección 6):
 from django import forms
 from django.conf import settings
 
-from catalogos.models import Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, UbicacionRefaccion, UMB
+from catalogos.models import Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, UMB
 
 from .normalizar import texto_sap
 from .rapido import FormsetCompartido, compartir_catalogos
@@ -23,8 +23,8 @@ from .rapido import FormsetCompartido, compartir_catalogos
 class CampoTextoSAP(forms.CharField):
     """Texto de hasta 40 caracteres que se guarda en MAYÚSCULAS y sin acentos."""
 
-    def __init__(self, **kwargs):
-        super().__init__(max_length=40, required=False, **kwargs)
+    def __init__(self, max_length=40, **kwargs):
+        super().__init__(max_length=max_length, required=False, **kwargs)
 
     def to_python(self, value):
         # to_python corre ANTES de validar la longitud: así "Óptimo" cuenta ya normalizado.
@@ -57,7 +57,8 @@ class PartidaAltaForm(forms.Form):
     grupo_compras = Catalogo(GrupoCompras.objects.select_related("centro"), label="Grupo de compras")
     grupo_articulos = Catalogo(GrupoArticulos.objects.all(), label="Grupo de artículos")
     categoria_valoracion = Catalogo(CategoriaValoracion.objects.all(), label="Categoría de valoración")
-    ubicacion = Catalogo(UbicacionRefaccion.objects.all(), label="Ubicación de la refacción")
+    # Texto libre (2-dic-2026): se escribe lo que sea, en MAYÚSCULAS y sin acentos, máximo 20.
+    ubicacion = CampoTextoSAP(max_length=20, label="Ubicación de la refacción")
     no_parte_original = CampoTextoSAP(label="No. Parte Original")
     tipo_unidad = CampoTextoSAP(label="Tipo de Unidad")
     marca = CampoTextoSAP(label="Marca de la unidad")

@@ -30,7 +30,7 @@ class CentroAdmin(admin.ModelAdmin):
     inlines = [AlmacenInline, GrupoComprasInline, PlanificadorInline]
 
 
-@admin.register(models.UbicacionRefaccion, models.UMB, models.GrupoArticulos)
+@admin.register(models.UMB, models.GrupoArticulos)
 class CatalogoAdmin(admin.ModelAdmin):
     list_display = ("codigo", "descripcion", "activo")
     list_filter = ("activo",)

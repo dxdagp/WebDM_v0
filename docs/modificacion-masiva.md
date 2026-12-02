@@ -52,7 +52,7 @@ de `solicitudes/modificacion.py` (las mismas de MOD_ZRA / MOD_ZSA). No hay tabla
 ## Paso a paso de `revisar()` (por qué es rápido con 2,000 renglones)
 
 1. `precargar()` trae **en ~6 consultas** todos los materiales de la tabla, sus renglones por Centro y los catálogos
-   (grupos de artículos, ubicaciones, grupos de compras, almacenes). Luego todo se valida en memoria con diccionarios.
+   (grupos de artículos, grupos de compras, almacenes; la ubicación es texto libre). Luego todo se valida en memoria con diccionarios.
 2. Por cada renglón: el código existe, el Centro existe, el material está en ese Centro (si el dato es por Centro),
    el valor es válido, y el mismo dato del mismo material no viene dos veces.
 3. Lo que pasa queda en una lista de `Cambio` (qué objeto, qué atributo, qué valor). Nada se escribe todavía.
