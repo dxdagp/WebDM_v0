@@ -53,6 +53,7 @@
   <main class="container py-5">{% block contenido_publico %}{% endblock %}</main>
   {% endblock %}
 {% endif %}
+{% if user.is_authenticated %}<script src="{% static 'js/celdas.js' %}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>
