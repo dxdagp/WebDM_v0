@@ -152,6 +152,11 @@ SESSION_COOKIE_AGE = 30 * 60
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
+# Freno a la fuerza bruta (usuarios/intentos.py): tantos intentos fallidos del mismo usuario
+# desde la misma IP bloquean esa combinación durante tantos minutos.
+LOGIN_INTENTOS = 5
+LOGIN_BLOQUEO_MINUTOS = 15
+
 # A dónde mandar al usuario para iniciar sesión, y a dónde después de entrar o salir.
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "inicio"

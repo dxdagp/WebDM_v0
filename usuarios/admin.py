@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
 from . import permisos, sesiones
-from .models import BitacoraSesion, Usuario
+from .models import BitacoraSesion, IntentoLogin, Usuario
 
 
 @admin.register(Usuario)
@@ -88,4 +88,23 @@ class BitacoraSesionAdmin(admin.ModelAdmin):
         return False
 
     def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(IntentoLogin)
+class IntentoLoginAdmin(admin.ModelAdmin):
+    """Solo consulta. Muchos fallos seguidos de un mismo usuario o IP = alguien adivinando contraseñas."""
+
+    list_display = ("fecha", "usuario", "ip", "bloqueado", "user_agent")
+    list_filter = ("bloqueado",)
+    date_hierarchy = "fecha"
+    search_fields = ("usuario", "ip")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
         return False

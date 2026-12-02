@@ -15,6 +15,7 @@ from catalogos.models import Planificador, TipoServicio
 from solicitudes.models import (ContadorFolio, DetalleAmpliacion, DetalleModificacion, DetalleServicio, Evento, Flujo, Partida,
                                 Solicitud)
 from solicitudes.tests.datos import crear_catalogos, crear_enviada, crear_usuario
+from usuarios.models import IntentoLogin
 
 
 class AdminTests(TestCase):
@@ -34,6 +35,7 @@ class AdminTests(TestCase):
         TipoServicio.objects.create(codigo="MO", descripcion="Mano de obra", umb_predeterminada=c["umb"])
         Planificador.objects.create(centro=c["mttu"], codigo="P01", descripcion="Planificador 1")
         ContadorFolio.objects.create(flujo=Flujo.AMAT_ZRA, anio=2026, ultimo=1)
+        IntentoLogin.objects.create(usuario="nadie", ip="10.0.0.7")
         # Una partida de cada uno de los otros flujos, con su detalle (cada flujo tiene su propio inline).
         for i, (flujo, crear) in enumerate([
             (Flujo.AMPL_ZRA, lambda p: DetalleAmpliacion.objects.create(partida=p, codigo_sap="100001", material=material)),
