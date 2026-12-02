@@ -42,9 +42,15 @@ class BandejaTests(TestCase):
         Partida.objects.filter(solicitud=self.solicitud).update(estado=E.EN_DM)
         self.client.force_login(self.dm)
         r = self.client.get(reverse("solicitudes:atender", args=[self.solicitud.pk]), {"tab": "dm"})
-        for texto in ["Categoría de valoración", "Ubicación de la refacción", "Marca", "Almacén", "CeBe",
-                      "MOTOR", "TRACTO", "MARCA", "V1", "2024", "CV1", "G01", "RC01", "ZRA", "CEBE-MTTU"]:
+        encabezados = ["Partida", "Tipo de Material", "Centro", "Descripción técnica", "UMB", "Grupo de artículos",
+                       "Grupo de compras", "Categoría de valoración", "CeBe", "Código SAP", "Motivo"]
+        html = r.content.decode()
+        posiciones = [html.index(f"<th>{e}</th>") for e in encabezados]
+        self.assertEqual(posiciones, sorted(posiciones))  # en ese orden
+        for texto in ["CV1", "G01", "ZRA", "CEBE-MTTU", "GA1", "PZA"]:
             self.assertContains(r, texto)
+        for fuera in ["Ubicación de la refacción", "No. Parte Original", "En espera desde", "<th>Estado</th>"]:
+            self.assertNotContains(r, fuera)
 
     def test_lista_una_fila_por_solicitud(self):
         # Pedido de Dave (2-dic-2026): la bandeja agrupa; la fila dice cuántas partidas esperan.
