@@ -37,6 +37,15 @@ class BandejaTests(TestCase):
         self.assertRedirects(self.client.get(atender), reverse("solicitudes:pendientes") + "?tab=",
                              fetch_redirect_response=False)
 
+    def test_atender_amat_muestra_todo_lo_capturado(self):
+        # Pedido de Dave (2-dic-2026): DM ve en la tabla todas las columnas que capturó el solicitante.
+        Partida.objects.filter(solicitud=self.solicitud).update(estado=E.EN_DM)
+        self.client.force_login(self.dm)
+        r = self.client.get(reverse("solicitudes:atender", args=[self.solicitud.pk]), {"tab": "dm"})
+        for texto in ["Categoría de valoración", "Ubicación de la refacción", "Marca", "Almacén", "CeBe",
+                      "MOTOR", "TRACTO", "MARCA", "V1", "2024", "CV1", "G01", "RC01", "ZRA", "CEBE-MTTU"]:
+            self.assertContains(r, texto)
+
     def test_lista_una_fila_por_solicitud(self):
         # Pedido de Dave (2-dic-2026): la bandeja agrupa; la fila dice cuántas partidas esperan.
         otra = crear_enviada(self.c, self.sol, n=3, folio="AMAT_ZRA-2026-000002")
