@@ -182,3 +182,7 @@ td.wd-error { background: #FFEBE9; }
 .wd-tabla.wd-bandeja .wd-codigo { width: 100px; min-width: 0; border: 1px solid #C8C8C8; background: #fff; }
 .wd-tabla.wd-bandeja .wd-motivo { display: block; width: 100%; box-sizing: border-box; min-width: 220px; border: 1px solid #C8C8C8; border-radius: 0; font: inherit; padding: 1px 5px; }
 .wd-tabla.wd-bandeja td.wd-libre { white-space: normal; padding: 2px 6px; }
+
+/* Movimiento tipo Excel (static/js/celdas.js): la celda activa sin campo lleva el borde verde de Excel. */
+.wd-contenido table td:focus { outline: 2px solid #217346; outline-offset: -2px; }
+.wd-contenido table td.wd-copiada { background-color: #E2F0D9 !important; transition: background-color .3s; }
