@@ -94,13 +94,11 @@
             <th>{% if f == "MOD_ZSA" %}Servicio{% else %}Material{% endif %}</th><th>Descripción</th>
             {% if f == "MOD_ZRA" %}<th>Centro</th>{% endif %}<th>Dato</th><th>Valor actual</th><th>Valor nuevo</th>
           {% else %}
-            {# AMAT: todo lo que capturó el solicitante, en el orden de la captura (pedido de Dave, 2-dic-2026). #}
-            <th>Tipo de Material</th><th>Centro</th><th>Descripción técnica</th><th>UMB</th><th>Grupo de compras</th>
-            <th>Grupo de artículos</th><th>Categoría de valoración</th><th>Ubicación de la refacción</th><th>No. Parte Original</th>
-            <th>Tipo de Unidad</th><th>Marca</th><th>Versión</th><th>Año modelo</th><th>Compatibilidad</th><th>Almacén</th>
-            <th>CeBe</th><th>Imágenes</th><th>Código SAP</th>
+            {# AMAT: solo estas columnas y en este orden (Dave, 2-dic-2026). Lo demás está en la ficha de la partida. #}
+            <th>Tipo de Material</th><th>Centro</th><th>Descripción técnica</th><th>UMB</th><th>Grupo de artículos</th>
+            <th>Grupo de compras</th><th>Categoría de valoración</th><th>CeBe</th><th>Código SAP</th>
           {% endif %}
-          <th>Estado</th><th>En espera desde</th><th>Motivo</th>
+          {% if f != "AMAT_ZRA" %}<th>Estado</th><th>En espera desde</th>{% endif %}<th>Motivo</th>
         </tr>
       </thead>
       <tbody>
@@ -128,17 +126,15 @@
           {% endwith %}{% else %}{% with a=p.alta %}
             <td>{{ a.tipo_material.codigo|default:"—" }}</td><td>{{ p.centro.codigo|default:"—" }}</td>
             <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ a.descripcion }}</a></td>
-            <td>{{ a.umb.codigo|default:"—" }}</td><td>{{ a.grupo_compras.codigo|default:"—" }}</td>
-            <td>{{ a.grupo_articulos.codigo|default:"—" }}</td><td>{{ a.categoria_valoracion.codigo|default:"—" }}</td>
-            <td>{{ a.ubicacion|default:"—" }}</td><td>{{ a.no_parte_original|default:"—" }}</td>
-            <td>{{ a.tipo_unidad|default:"—" }}</td><td>{{ a.marca|default:"—" }}</td><td>{{ a.version|default:"—" }}</td>
-            <td>{{ a.anio_modelo|default:"—" }}</td><td>{{ a.compatibilidad|default:"—" }}</td>
-            <td>{{ a.almacen.codigo|default:"—" }}</td><td>{{ p.centro.centro_beneficio|default:"—" }}</td>
-            <td><a href="{% url 'solicitudes:partida' p.pk %}#imagenes">{{ p.n_imagenes|default:0 }}</a></td>
+            <td>{{ a.umb.codigo|default:"—" }}</td><td>{{ a.grupo_articulos.codigo|default:"—" }}</td>
+            <td>{{ a.grupo_compras.codigo|default:"—" }}</td><td>{{ a.categoria_valoracion.codigo|default:"—" }}</td>
+            <td>{{ p.centro.centro_beneficio|default:"—" }}</td>
             {% include "solicitudes/_celda_codigo.html" with actual=a.codigo_sap %}
           {% endwith %}{% endif %}
+          {% if f != "AMAT_ZRA" %}
           <td><span class="wd-estado">{{ p.estado }}</span></td>
           <td title="hace {{ p.actualizada|timesince }}">{{ p.actualizada|date:"d/m/y H:i" }} {% aviso_vencimiento p %}</td>
+          {% endif %}
           {# Motivo propio de cada partida. Al escribir, el renglón se selecciona solo (bandeja.js). #}
           <td class="wd-libre">
             {% if p.ultimo_motivo %}<div class="small text-secondary mb-1" title="Motivo de la última devolución">Última devolución: {{ p.ultimo_motivo }}</div>{% endif %}
