@@ -5,11 +5,14 @@ todavía no se ejecuta. Así la misma función sirve para listar las partidas
 (la tabla de la bandeja) y para contarlas (el número del menú lateral, con COUNT).
 """
 
-from django.db.models import OuterRef, Subquery
+from types import SimpleNamespace
+
+from django.contrib.postgres.aggregates import StringAgg
+from django.db.models import Count, Min, OuterRef, Subquery
 
 from . import alcance
 from .flujo import roles_de
-from .models import Evento, Partida
+from .models import Evento, Partida, Solicitud
 
 E = Partida.Estado
 
@@ -37,9 +40,55 @@ def pestanas_de(usuario):
     return [(clave, titulo) for clave, rol, titulo in PESTANAS if rol in roles]
 
 
+def contar_solicitudes(queryset):
+    """Cuántas solicitudes distintas hay en un QuerySet de partidas.
+
+    SQL: SELECT COUNT(*) FROM (SELECT DISTINCT solicitud_id FROM solicitudes_partida WHERE …)
+    """
+    return queryset.values("solicitud").distinct().count()
+
+
 def contar(usuario):
-    """Total de pendientes del usuario para el contador del menú."""
-    return sum(partidas_de(usuario, clave).count() for clave, _ in pestanas_de(usuario))
+    """Total de pendientes del usuario para el contador del menú: SOLICITUDES, no partidas
+    (pedido de Dave, 2-dic-2026: la bandeja lista una fila por solicitud)."""
+    return sum(contar_solicitudes(partidas_de(usuario, clave)) for clave, _ in pestanas_de(usuario))
+
+
+def por_solicitud(partidas):
+    """Agrupa las partidas pendientes en una fila por solicitud (pedido de Dave, 2-dic-2026).
+
+    Django arma un GROUP BY. El SQL es más o menos:
+
+        SELECT p.solicitud_id,
+               COUNT(DISTINCT p.id)                         AS n,
+               MIN(p.actualizada)                           AS desde,
+               MIN(p.ultima_devolucion)                     AS devuelta,
+               STRING_AGG(DISTINCT c.codigo, ', ' ORDER BY c.codigo) AS centros
+        FROM solicitudes_partida p LEFT JOIN catalogos_centro c ON c.id = p.centro_id
+        WHERE …(estado y mis Centros)…
+        GROUP BY p.solicitud_id;
+
+    STRING_AGG es propia de PostgreSQL: junta en un solo texto los Centros de la solicitud.
+    Devuelve objetos Solicitud con esos datos pegados (s.n, s.desde, s.centros…), de la más
+    antigua a la más nueva, igual que antes se ordenaban las partidas.
+    """
+    resumen = {
+        r["solicitud"]: r
+        # order_by() vacío: quita cualquier orden previo, que si no se metería en el GROUP BY.
+        for r in partidas.order_by().values("solicitud").annotate(
+            n=Count("pk", distinct=True),
+            desde=Min("actualizada"),
+            devuelta=Min("ultima_devolucion"),
+            centros=StringAgg("centro__codigo", ", ", distinct=True, order_by="centro__codigo"),
+        )
+    }
+    filas = list(Solicitud.objects.filter(pk__in=resumen).select_related("solicitante"))
+    for s in filas:
+        r = resumen[s.pk]
+        s.n, s.desde, s.centros = r["n"], r["desde"], r["centros"]
+        # Para el aviso de vencimiento (pestaña "Por corregir"): la devolución más antigua manda.
+        s.para_aviso = SimpleNamespace(estado=Partida.Estado.DEVUELTA_SOL, ultima_devolucion=r["devuelta"])
+    return sorted(filas, key=lambda s: s.desde)
 
 
 def con_datos_de_tabla(queryset):

@@ -119,7 +119,7 @@ class DatosMaestrosTests(Base):
     def test_enter_en_la_bandeja_de_dm_es_finalizar(self):
         # Pedido de Dave: Enter "presiona" el primer botón del formulario; en DM debe ser Finalizar, no Devolver.
         self.client.force_login(self.dm)
-        html = self.client.get(reverse("solicitudes:pendientes") + "?tab=dm").content.decode()
+        html = self.client.get(reverse("solicitudes:atender", args=[self.s.pk]) + "?tab=dm").content.decode()
         form = html[html.index('id="form-bandeja"'):]
         primero = form[form.index("<button"):form.index("</button>")]
         self.assertIn(reverse("solicitudes:finalizar_dm"), primero)
@@ -127,13 +127,13 @@ class DatosMaestrosTests(Base):
 
     def test_bandeja_muestra_el_movimiento(self):
         self.client.force_login(self.dm)
-        r = self.client.get(reverse("solicitudes:pendientes") + "?tab=dm")
+        r = self.client.get(reverse("solicitudes:atender", args=[self.s.pk]) + "?tab=dm")
         self.assertContains(r, "Desbloquear 310001 · BALATA")
         self.assertContains(r, "(Status vacío → ZB)")
         self.assertNotContains(r, "Status «")  # el No. Parte ya no lleva el texto del status (reporte de Dave)
         self.client.force_login(self.val)
         flujo.aplicar(self.dm, "devolver_a_validacion", self.ids, "REVISAR")
-        r = self.client.get(reverse("solicitudes:pendientes") + "?tab=val")
+        r = self.client.get(reverse("solicitudes:atender", args=[self.s.pk]) + "?tab=val")
         self.assertContains(r, "<td>ABC-9</td>", html=False)
         r = self.client.get(reverse("solicitudes:detalle", args=[self.s.pk]))
         self.assertContains(r, "DESCONTINUADO")

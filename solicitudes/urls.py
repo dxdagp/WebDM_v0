@@ -25,6 +25,7 @@ urlpatterns = [
     # Fase 3
     path("<int:pk>/corregir/", views.corregir, name="corregir"),
     path("pendientes/", views.pendientes, name="pendientes"),
+    path("pendientes/<int:pk>/", views.atender, name="atender"),
     path("pendientes/accion/", views.accion_en_bloque, name="accion"),
     path("pendientes/terminar/", views.terminar_dm, name="terminar_dm"),
     path("pendientes/exportar/", views.exportar_dm, name="exportar_dm"),

@@ -9,6 +9,8 @@
     <div class="text-secondary">{{ solicitud.get_flujo_display }} · {{ solicitud.solicitante }} · enviada {{ solicitud.enviada|date:"d/m/Y H:i"|default:"—" }}</div>
   </div>
   <div class="d-flex gap-2">
+    {# Si tengo partidas pendientes de esta solicitud, el botón me lleva a atenderlas (aprobar, finalizar, etc.). #}
+    {% if atender_tab %}<a class="btn btn-primary" href="{% url 'solicitudes:atender' solicitud.pk %}?tab={{ atender_tab }}">Atender pendientes</a>{% endif %}
     {% if atiende_dm %}<a class="btn btn-primary" href="{% url 'solicitudes:ampliacion_dm' solicitud.pk %}">Datos Maestros: exportar / finalizar</a>{% endif %}
     {% if puede_corregir %}<a class="btn btn-primary" href="{% url 'solicitudes:corregir' solicitud.pk %}">Corregir partidas</a>{% endif %}
   </div>
@@ -99,27 +101,5 @@
 {% endfor %}
 {% endif %}
 
-<h2 class="h6 fw-bold mt-4">Historia</h2>
-<div class="wd-tabla-caja">
-  <table class="table table-sm mb-0 align-middle">
-    <thead><tr><th>Fecha</th><th>Partida</th><th>Evento</th><th>De → a</th><th>Usuario</th><th>Motivo o detalle</th></tr></thead>
-    <tbody>
-    {% for e in eventos %}
-      <tr>
-        <td>{{ e.fecha|date:"d/m/Y H:i" }}</td>
-        <td>{{ e.partida.numero|default:"—" }}</td>
-        <td>{{ e.get_tipo_display }}</td>
-        <td class="small">{% if e.estado_anterior != e.estado_nuevo %}{{ e.estado_anterior|default:"—" }} → {{ e.estado_nuevo }}{% endif %}</td>
-        <td>{{ e.usuario|default:"Sistema" }}</td>
-        <td class="small wd-libre">
-          {{ e.motivo }}
-          {% if e.tipo == "CAMBIO_CAMPO" %}{{ e.detalle.campo }}: «{{ e.detalle.antes }}» → «{{ e.detalle.despues }}»{% endif %}
-          {% if e.tipo == "CODIGO_SAP" %}{{ e.detalle.codigo }}{% endif %}
-          {% if e.tipo == "CORRECCION_CODIGO_SAP" %}{{ e.detalle.antes }} → {{ e.detalle.despues }}{% endif %}
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-</div>
+{% include "solicitudes/_historia.html" %}
 {% endblock %}
