@@ -21,6 +21,7 @@ así se conserva la historia (Revisión 3: "lo que ya entró deja trazabilidad")
 PERMISOS_ADMIN = [
     ("usuarios", "usuario", ["add", "change", "view"]),
     ("usuarios", "bitacorasesion", ["view"]),
+    ("usuarios", "intentologin", ["view"]),
     ("auth", "group", ["view"]),  # los roles son fijos: se asignan, no se inventan
     *[("catalogos", m, ["add", "change", "view"]) for m in (
         "centro", "almacen", "grupocompras", "planificador", "ubicacionrefaccion", "umb",

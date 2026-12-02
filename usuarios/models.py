@@ -61,3 +61,28 @@ class BitacoraSesion(models.Model):
 
     def __str__(self):
         return f"{self.usuario} · {self.inicio:%Y-%m-%d %H:%M}"
+
+
+class IntentoLogin(models.Model):
+    """Cada inicio de sesión fallido (pedido de Dave, 1-dic-2026). Lo escribe usuarios/intentos.py.
+
+    Se guarda el nombre TAL COMO SE ESCRIBIÓ (en minúsculas) y no una liga a Usuario: muchas
+    veces el nombre ni existe (alguien adivinando), y eso también interesa verlo.
+    """
+
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    usuario = models.CharField("usuario escrito", max_length=150)
+    ip = models.GenericIPAddressField("IP", null=True, blank=True)
+    user_agent = models.CharField("navegador", max_length=500, blank=True)
+    # True = llegó mientras ese usuario + IP ya estaba bloqueado; ni se revisó la contraseña.
+    bloqueado = models.BooleanField("ya estaba bloqueado", default=False)
+
+    class Meta:
+        verbose_name = "intento fallido de inicio de sesión"
+        verbose_name_plural = "intentos fallidos de inicio de sesión"
+        ordering = ["-fecha"]
+        # Índice para la consulta del bloqueo: WHERE usuario = … AND ip = … AND fecha > …
+        indexes = [models.Index(fields=["usuario", "ip", "fecha"], name="intento_usuario_ip_fecha")]
+
+    def __str__(self):
+        return f"{self.usuario} · {self.ip} · {self.fecha:%Y-%m-%d %H:%M}"

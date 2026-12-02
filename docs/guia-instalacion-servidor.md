@@ -501,7 +501,7 @@ curl -I http://192.168.107.1/login/              # 301 Moved Permanently → htt
 curl -I --cacert /home/davidti/ca.crt https://192.168.107.1/login/   # HTTP/1.1 200 OK
 ```
 
-Lo que hace el archivo: `client_max_body_size 0` quita el límite de 1 MB (TXT del catálogo SAP, imágenes); `proxy_read_timeout 300s` da 5 minutos a las importaciones grandes, igual que Gunicorn; `/static/` lo sirve Nginx directamente desde `staticfiles/`.
+Lo que hace el archivo: `client_max_body_size 200m` sube el límite de 1 MB a 200 MB (2 GB solo en importar y modificación masiva del catálogo SAP); `server_tokens off` y HSTS son de seguridad (ver `docs/seguridad.md`); `proxy_read_timeout 300s` da 5 minutos a las importaciones grandes, igual que Gunicorn; `/static/` lo sirve Nginx directamente desde `staticfiles/`.
 
 ## 12. Instalar la CA en las PCs
 
@@ -764,7 +764,8 @@ Detalle conocido: el renglón `Registrado:` de `respaldo.log` muestra la hora en
 | **502 Bad Gateway** | `webdm` no está corriendo | `systemctl status webdm`, `journalctl -u webdm -n 50`; suele ser el `.env`. |
 | Página sin estilos o sin logos | Faltó `collectstatic` o caché del navegador | `collectstatic` (14) y Ctrl+F5. |
 | `actualizar.sh` se detiene en el paso 2 | Archivos editados a mano en el servidor | 17.1. |
-| **413 Request Entity Too Large** | Falta `client_max_body_size 0` | Revisa `/etc/nginx/sites-available/webdm`. |
+| **413 Request Entity Too Large** | El archivo pasa de 200 MB (o de 2 GB en importar/masiva) | Revisa `client_max_body_size` en `/etc/nginx/sites-available/webdm` (`docs/seguridad.md`). |
+| "Demasiados intentos fallidos" | 5 contraseñas equivocadas en 15 min desde esa PC | Esperar 15 min o que ADMIN restablezca la contraseña (`docs/seguridad.md`). |
 | **504** en una importación grande | Tardó más de 5 minutos | Sube `timeout` (Gunicorn) y `proxy_read_timeout` (Nginx). |
 
 ## 22. Lista final y pendientes
@@ -779,6 +780,7 @@ Instalación de `mtutisrv` (30-nov-2026):
 - [x] `ca.crt` instalado en la PC de Dave.
 - [x] Cron de respaldo (00:30) y vencimientos (01:00) probados; logrotate.
 - [x] Logos del login.
+- [ ] Seguridad (1-dic-2026): bloqueo de intentos fallidos, IP real, Nginx con tope de subida, HSTS y `server_tokens off` (`docs/seguridad.md`); SSH solo con llave y fail2ban.
 
 Pendientes:
 

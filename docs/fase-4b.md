@@ -282,4 +282,4 @@ En total pasan 132 pruebas.
 
 ## 7. Pendiente para la fase 5
 
-Nginx limita por omisión las subidas a 1 MB. Para "sin límite" hay que poner `client_max_body_size 0;` en su configuración.
+Nginx limita por omisión las subidas a 1 MB. En `deploy/nginx-webdm.conf` las rutas de importar y de modificación masiva aceptan hasta 2 GB (`client_max_body_size 2g`); el resto del portal, 200 MB (ver `docs/seguridad.md`).

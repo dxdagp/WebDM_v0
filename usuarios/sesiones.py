@@ -22,6 +22,7 @@ from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
 
+from .intentos import ip_cliente
 from .models import BitacoraSesion
 
 T = BitacoraSesion.TipoCierre
@@ -56,8 +57,8 @@ def al_entrar(sender, request, user, **kwargs):
     cerrar_vencidas(user)
     registro = BitacoraSesion.objects.create(
         usuario=user,
-        # REMOTE_ADDR es la IP que ve el servidor. Detrás de Nginx (fase 5) se configurará para que sea la real.
-        ip=request.META.get("REMOTE_ADDR") or None,
+        # IP real de la PC aunque la petición pase por Nginx (ver usuarios/intentos.py).
+        ip=ip_cliente(request),
         user_agent=request.META.get("HTTP_USER_AGENT", "")[:500],
         session_key=request.session.session_key or "",
         ultima_actividad=timezone.now(),
