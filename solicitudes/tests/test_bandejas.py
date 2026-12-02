@@ -25,17 +25,61 @@ class BandejaTests(TestCase):
         self.ids = [str(i) for i in self.solicitud.partidas.values_list("pk", flat=True)]
 
     def test_validador_ve_solo_sus_centros(self):
+        atender = reverse("solicitudes:atender", args=[self.solicitud.pk])
         self.client.force_login(self.val)
         r = self.client.get(reverse("solicitudes:pendientes"))
-        self.assertContains(r, "FILTRO 0")
+        self.assertContains(r, self.solicitud.folio)
+        self.assertContains(self.client.get(atender), "FILTRO 0")
         self.client.force_login(self.val_meix)
         r = self.client.get(reverse("solicitudes:pendientes"))
-        self.assertNotContains(r, "FILTRO 0")
+        self.assertNotContains(r, self.solicitud.folio)
+        # Sin partidas para mí, abrir la solicitud me regresa a la lista.
+        self.assertRedirects(self.client.get(atender), reverse("solicitudes:pendientes") + "?tab=",
+                             fetch_redirect_response=False)
+
+    def test_lista_una_fila_por_solicitud(self):
+        # Pedido de Dave (2-dic-2026): la bandeja agrupa; la fila dice cuántas partidas esperan.
+        otra = crear_enviada(self.c, self.sol, n=3, folio="AMAT_ZRA-2026-000002")
+        self.client.force_login(self.val)
+        r = self.client.get(reverse("solicitudes:pendientes"))
+        self.assertNotContains(r, "FILTRO 0")  # ya no se listan partidas sueltas
+        self.assertContains(r, f'{reverse("solicitudes:atender", args=[otra.pk])}?tab=val', count=2)
+        self.assertContains(r, '<td class="text-end">3</td>', html=True)
+        self.assertContains(r, '<td class="text-end">2</td>', html=True)
+        # El filtro de folio también agrupa.
+        r = self.client.get(reverse("solicitudes:pendientes"), {"folio": otra.folio})
+        self.assertNotContains(r, self.solicitud.folio)
 
     def test_contador_en_el_menu(self):
+        # Cuenta solicitudes, no partidas: 1 solicitud con 2 partidas = 1.
         self.client.force_login(self.val)
         r = self.client.get(reverse("inicio"))
-        self.assertContains(r, '<span class="wd-contador">2</span>', html=True)
+        self.assertContains(r, '<span class="wd-contador">1</span>', html=True)
+
+    def test_aprobar_toda_la_solicitud_vuelve_a_la_lista(self):
+        self.client.force_login(self.val)
+        r = self.client.post(reverse("solicitudes:accion"), {
+            "accion": "aprobar", "tab": "val", "solicitud": self.solicitud.pk, "partidas": self.ids})
+        # Primero regresa a la solicitud; como ya no le queda nada, esa pantalla manda a la lista.
+        self.assertRedirects(r, reverse("solicitudes:atender", args=[self.solicitud.pk]) + "?tab=val",
+                             target_status_code=302)
+        self.assertEqual(set(Partida.objects.values_list("estado", flat=True)), {E.EN_DM})
+
+    def test_aprobar_una_partida_se_queda_en_la_solicitud(self):
+        self.client.force_login(self.val)
+        r = self.client.post(reverse("solicitudes:accion"), {
+            "accion": "aprobar", "tab": "val", "solicitud": self.solicitud.pk, "partidas": self.ids[:1]}, follow=True)
+        self.assertEqual(r.request["PATH_INFO"], reverse("solicitudes:atender", args=[self.solicitud.pk]))
+        self.assertContains(r, "FILTRO 1")
+        self.assertNotContains(r, "FILTRO 0")
+
+    def test_detalle_ofrece_atender(self):
+        self.client.force_login(self.val)
+        r = self.client.get(reverse("solicitudes:detalle", args=[self.solicitud.pk]))
+        self.assertContains(r, reverse("solicitudes:atender", args=[self.solicitud.pk]) + "?tab=val")
+        self.client.force_login(self.dm)  # DM aún no tiene nada de esta solicitud
+        r = self.client.get(reverse("solicitudes:detalle", args=[self.solicitud.pk]))
+        self.assertNotContains(r, "Atender pendientes")
 
     def test_admin_no_tiene_bandeja(self):
         self.client.force_login(self.admin)
@@ -59,7 +103,8 @@ class BandejaTests(TestCase):
     def test_si_falta_un_motivo_no_se_mueve_ninguna_y_se_conserva_lo_escrito(self):
         self.client.force_login(self.val)
         r = self.client.post(reverse("solicitudes:accion"), {
-            "accion": "cancelar", "tab": "val", "partidas": self.ids, f"motivo-{self.ids[0]}": "Duplicada",
+            "accion": "cancelar", "tab": "val", "solicitud": self.solicitud.pk, "partidas": self.ids,
+            f"motivo-{self.ids[0]}": "Duplicada",
         }, follow=True)
         self.assertContains(r, "Falta en: AMAT_ZRA-2026-000001/20")
         self.assertContains(r, ">Duplicada</textarea>")
@@ -75,7 +120,7 @@ class BandejaTests(TestCase):
     def test_dm_termina_con_codigo_y_ve_errores(self):
         Partida.objects.update(estado=E.EN_DM)
         self.client.force_login(self.dm)
-        r = self.client.post(reverse("solicitudes:terminar_dm"), {f"codigo-{self.ids[0]}": "12A"})
+        r = self.client.post(reverse("solicitudes:terminar_dm"), {f"codigo-{self.ids[0]}": "12A", "solicitud": self.solicitud.pk})
         self.assertContains(r, "6 dígitos")
         self.assertContains(r, 'value="12A"')
         r = self.client.post(reverse("solicitudes:terminar_dm"), {f"codigo-{self.ids[0]}": "123456"})
@@ -183,7 +228,7 @@ class FichaPartidaTests(TestCase):
 
     def test_la_bandeja_enlaza_a_la_ficha(self):
         self.client.force_login(self.val)
-        r = self.client.get(reverse("solicitudes:pendientes"))
+        r = self.client.get(reverse("solicitudes:atender", args=[self.solicitud.pk]))
         self.assertContains(r, self.url)
 
     def test_muestra_solo_esa_partida_y_sus_acciones(self):
@@ -198,7 +243,8 @@ class FichaPartidaTests(TestCase):
     def test_validador_corrige_y_aprueba_desde_la_ficha(self):
         self.client.force_login(self.val)
         r = self.client.post(self.url, self.datos("aprobar", marca="Marca nueva"))
-        self.assertRedirects(r, reverse("solicitudes:pendientes") + "?tab=val", fetch_redirect_response=False)
+        self.assertRedirects(r, reverse("solicitudes:atender", args=[self.solicitud.pk]) + "?tab=val",
+                             fetch_redirect_response=False)
         self.p1.refresh_from_db()
         self.assertEqual(self.p1.estado, E.EN_DM)
         self.assertEqual(self.p1.alta.marca, "MARCA NUEVA")

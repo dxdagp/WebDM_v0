@@ -145,7 +145,7 @@ class FlujoDMTests(Base):
         self.post(self.val, "enviar", self.renglon())
         s = Solicitud.objects.get(partidas__estado=E.EN_DM)
         self.client.force_login(self.dm)
-        r = self.client.get(reverse("solicitudes:pendientes"), {"tab": "dm"})
+        r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "dm"})
         self.assertContains(r, "Ampliar 310001 · BALATA")
         self.assertContains(r, reverse("solicitudes:exportar_dm"))  # un solo botón arriba, no uno por partida
         self.assertNotContains(r, reverse("solicitudes:ampliacion_dm", args=[s.pk]))

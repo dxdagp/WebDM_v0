@@ -103,6 +103,8 @@ class FlujoTests(Base):
         self.assertEqual(bandejas.partidas_de(self.val, "val").filter(solicitud=s).count(), 2)
         self.client.force_login(self.val)
         r = self.client.get(reverse("solicitudes:pendientes"), {"tab": "val"})
+        self.assertContains(r, s.folio)  # la lista: una fila por solicitud
+        r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "val"})
         self.assertContains(r, "Servicio MO · ALINEACION Y BALANCEO")
 
     def test_dm_exporta_y_termina_con_codigo(self):
@@ -110,7 +112,7 @@ class FlujoTests(Base):
         p10, p20 = s.partidas.order_by("numero")
         flujo.aplicar(self.val, "aprobar", [p10.pk, p20.pk])
         self.client.force_login(self.dm)
-        r = self.client.get(reverse("solicitudes:pendientes"), {"tab": "dm"})
+        r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "dm"})
         self.assertContains(r, f'name="codigo-{p10.pk}"')
         self.assertContains(r, "Exportar TXT")
         # TXT con el código que DM escribió en el renglón (aún sin terminar).

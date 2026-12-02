@@ -175,6 +175,8 @@ def detalle(request, pk):
         "solicitud": solicitud,
         "eventos": solicitud.eventos.select_related("usuario", "partida").order_by("fecha"),
         "puede_corregir": servicios.partidas_editables(request.user, solicitud).exists(),
+        # Primera pestaña de mi bandeja con partidas de esta solicitud (None si no me toca nada).
+        "atender_tab": next((c for c, _, _ in _pestanas_de_solicitud(request.user, solicitud)), None),
         # AMPL_ZRA: DM con partidas EN_DM de sus Centros ve el botón para exportar, excluir y finalizar.
         "atiende_dm": solicitud.flujo == Flujo.AMPL_ZRA and "DM" in roles
         and ampliacion.partidas_dm(request.user, solicitud).exists(),
@@ -191,44 +193,95 @@ def detalle(request, pk):
 
 @login_required
 def pendientes(request):
+    """Bandeja "Pendientes de mi atención": UNA FILA POR SOLICITUD (pedido de Dave, 2-dic-2026).
+
+    Las acciones ya no están aquí: al abrir el folio se entra a `atender`, que muestra las
+    partidas de esa solicitud con sus botones.
+    """
     pestanas = bandejas.pestanas_de(request.user)
     if not pestanas:
         raise PermissionDenied("Tu rol no tiene bandeja de pendientes.")
     claves = [c for c, _ in pestanas]
     activa = request.GET.get("tab") if request.GET.get("tab") in claves else claves[0]
-
-    partidas = bandejas.con_datos_de_tabla(bandejas.partidas_de(request.user, activa))
-    # Filtros simples. icontains = ILIKE '%texto%' en PostgreSQL (sin importar mayúsculas).
     filtros = {k: request.GET.get(k, "").strip() for k in ("folio", "centro", "texto")}
-    if filtros["folio"]:
+
+    # Los filtros se aplican a las partidas y LUEGO se agrupa: una solicitud sale si al menos
+    # una de sus partidas pendientes cumple el filtro.
+    partidas = _filtrar(bandejas.partidas_de(request.user, activa), filtros)
+    return render(request, "solicitudes/pendientes.html", {
+        "pestanas": [(c, t, bandejas.contar_solicitudes(bandejas.partidas_de(request.user, c))) for c, t in pestanas],
+        "activa": activa,
+        "solicitudes": bandejas.por_solicitud(partidas),
+        "filtros": filtros,
+    })
+
+
+def _filtrar(partidas, filtros):
+    """Filtros simples. icontains = ILIKE '%texto%' en PostgreSQL (sin importar mayúsculas)."""
+    if filtros.get("folio"):
         partidas = partidas.filter(solicitud__folio__icontains=filtros["folio"])
-    if filtros["centro"]:
+    if filtros.get("centro"):
         partidas = partidas.filter(centro__codigo__iexact=filtros["centro"])
-    if filtros["texto"]:
+    if filtros.get("texto"):
         t = filtros["texto"]
         # AMPL no tiene descripción propia: se busca en la del material y en su código.
         partidas = partidas.filter(Q(alta__descripcion__icontains=t) | Q(ampliacion__material__descripcion__icontains=t)
                                    | Q(ampliacion__codigo_sap__startswith=t) | Q(servicio__descripcion__icontains=t)
                                    | Q(modificacion__codigo_sap__startswith=t) | Q(modificacion__material__descripcion__icontains=t)
                                    | Q(cambio_status__codigo_sap__startswith=t) | Q(cambio_status__material__descripcion__icontains=t))
+    return partidas
 
+
+def _pestanas_de_solicitud(usuario, solicitud):
+    """Pestañas del usuario que tienen partidas pendientes de ESTA solicitud, con cuántas."""
+    pestanas = []
+    for clave, titulo in bandejas.pestanas_de(usuario):
+        n = bandejas.partidas_de(usuario, clave).filter(solicitud=solicitud).count()
+        if n:
+            pestanas.append((clave, titulo, n))
+    return pestanas
+
+
+@login_required
+def atender(request, pk):
+    """Una solicitud de la bandeja: sus partidas pendientes para mí, con las acciones de mi rol
+    (las mismas que antes tenía la bandeja por partida). Si no me queda nada, regreso a la lista."""
+    solicitud = get_object_or_404(Solicitud.objects.select_related("solicitante"), pk=pk)
+    pestanas = _pestanas_de_solicitud(request.user, solicitud)
+    if not pestanas:
+        messages.info(request, f"{solicitud.folio} ya no tiene partidas pendientes para ti.")
+        return redirect(f"{reverse('solicitudes:pendientes')}?tab={request.GET.get('tab', '')}")
+    claves = [c for c, _, _ in pestanas]
+    activa = request.GET.get("tab") if request.GET.get("tab") in claves else claves[0]
+    filtros = {k: request.GET.get(k, "").strip() for k in ("centro", "texto")}
+
+    partidas = bandejas.con_datos_de_tabla(_filtrar(bandejas.partidas_de(request.user, activa), filtros)
+                                           .filter(solicitud=solicitud))
     # Motivos escritos antes de un error (ver accion_en_bloque): se muestran de nuevo una sola vez.
     capturados = request.session.pop("motivos_bandeja", {})
     if capturados:
         partidas = list(partidas)
         for p in partidas:
             p.motivo_capturado = capturados.get(str(p.pk), "")
+    return render(request, "solicitudes/atender.html",
+                  _contexto_atender(request.user, solicitud, pestanas, activa, partidas, filtros))
 
-    return render(request, "solicitudes/pendientes.html", {
-        "pestanas": [(c, t, bandejas.partidas_de(request.user, c).count()) for c, t in pestanas],
+
+def _contexto_atender(usuario, solicitud, pestanas, activa, partidas, filtros):
+    mias = bandejas.partidas_de(usuario, activa).filter(solicitud=solicitud)
+    flujo_lote = solicitud.flujo in lotes.EXPORTAN
+    return {
+        "solicitud": solicitud,
+        "pestanas": pestanas,
         "activa": activa,
         "partidas": partidas,
         "filtros": filtros,
-        "hay_lote": activa == "dm" and lotes.pendientes(request.user).exists(),
-        "hay_amat": activa == "dm" and bandejas.partidas_de(request.user, "dm").filter(
-            solicitud__flujo__in=[Flujo.AMAT_ZRA, Flujo.ASER_ZSA]).exists(),
-        "hay_finalizar": activa == "dm" and lotes.pendientes(request.user, lotes.FLUJOS).exists(),
-    })
+        # Qué botones de DM aplican depende del flujo de la solicitud (una solicitud = un flujo).
+        "hay_lote": activa == "dm" and flujo_lote and mias.exists(),
+        "hay_amat": activa == "dm" and solicitud.flujo in (Flujo.AMAT_ZRA, Flujo.ASER_ZSA),
+        "hay_finalizar": activa == "dm" and solicitud.flujo in lotes.FLUJOS,
+        "eventos": solicitud.eventos.select_related("usuario", "partida").order_by("fecha"),
+    }
 
 
 @login_required
@@ -276,8 +329,12 @@ def _avisar_si_nadie_las_ve(request, accion, ids):
 
 
 def _volver_a_bandeja(request):
-    """Regresa a la misma pestaña y con los mismos filtros desde los que se hizo la acción."""
-    query = {k: request.POST[k] for k in ("tab", "folio", "centro", "texto") if request.POST.get(k)}
+    """Regresa a la misma solicitud, pestaña y filtros desde los que se hizo la acción.
+    Si a la solicitud ya no le quedan partidas para mí, `atender` me manda a la lista."""
+    query = {k: request.POST[k] for k in ("tab", "centro", "texto") if request.POST.get(k)}
+    solicitud = request.POST.get("solicitud", "")
+    if solicitud.isdigit():
+        return redirect(f"{reverse('solicitudes:atender', args=[solicitud])}?{urlencode(query)}")
     return redirect(f"{reverse('solicitudes:pendientes')}?{urlencode(query)}")
 
 
@@ -319,16 +376,19 @@ def terminar_dm(request):
         n = flujo.terminar_con_codigos(request.user, codigos)
     except flujo.ErroresCodigo as e:
         messages.error(request, "No se terminó ninguna partida. Corrige los códigos marcados.")
-        # Se vuelve a mostrar la bandeja con lo que DM escribió y el error junto a cada código.
-        partidas = list(bandejas.con_datos_de_tabla(bandejas.partidas_de(request.user, "dm")))
+        # Se vuelve a mostrar la solicitud con lo que DM escribió y el error junto a cada código.
+        # La solicitud viene en el formulario; si no, se toma de las partidas capturadas.
+        sid = request.POST.get("solicitud") or Partida.objects.filter(
+            pk__in=[k for k in codigos if k.isdigit()]).values_list("solicitud", flat=True).first()
+        solicitud = get_object_or_404(Solicitud, pk=sid or 0)
+        filtros = {k: request.POST.get(k, "") for k in ("centro", "texto")}
+        partidas = list(bandejas.con_datos_de_tabla(_filtrar(bandejas.partidas_de(request.user, "dm"), filtros)
+                                                    .filter(solicitud=solicitud)))
         for p in partidas:
             p.codigo_capturado = codigos.get(str(p.pk), "")
             p.error_codigo = e.errores.get(p.pk, "")
-        return render(request, "solicitudes/pendientes.html", {
-            "pestanas": [(c, t, bandejas.partidas_de(request.user, c).count()) for c, t in bandejas.pestanas_de(request.user)],
-            "activa": "dm", "partidas": partidas,
-            "filtros": {k: request.POST.get(k, "") for k in ("folio", "centro", "texto")},
-        })
+        return render(request, "solicitudes/atender.html", _contexto_atender(
+            request.user, solicitud, _pestanas_de_solicitud(request.user, solicitud), "dm", partidas, filtros))
     except flujo.AccionNoPermitida as e:
         messages.error(request, str(e))
     else:
@@ -603,7 +663,8 @@ def _volver_de_ficha(usuario, p):
         return reverse("solicitudes:editar_amat", args=[p.solicitud_id])
     pestana = PESTANA_DE_ESTADO.get(p.estado)
     if pestana:
-        return f"{reverse('solicitudes:pendientes')}?tab={pestana}"
+        # A la solicitud dentro de la bandeja; si ya no le queda nada para mí, `atender` va a la lista.
+        return f"{reverse('solicitudes:atender', args=[p.solicitud_id])}?tab={pestana}"
     return reverse("solicitudes:detalle", args=[p.solicitud_id])
 
 
