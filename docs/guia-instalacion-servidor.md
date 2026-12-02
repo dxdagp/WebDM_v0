@@ -765,7 +765,7 @@ Detalle conocido: el renglón `Registrado:` de `respaldo.log` muestra la hora en
 | Página sin estilos o sin logos | Faltó `collectstatic` o caché del navegador | `collectstatic` (14) y Ctrl+F5. |
 | `actualizar.sh` se detiene en el paso 2 | Archivos editados a mano en el servidor | 17.1. |
 | **413 Request Entity Too Large** | El archivo pasa de 200 MB (o de 2 GB en importar/masiva) | Revisa `client_max_body_size` en `/etc/nginx/sites-available/webdm` (`docs/seguridad.md`). |
-| "Demasiados intentos fallidos" | 5 contraseñas equivocadas en 15 min desde esa PC | Esperar 15 min o que ADMIN restablezca la contraseña (`docs/seguridad.md`). |
+| "Tu usuario quedó bloqueado en esta PC" | 5 contraseñas equivocadas seguidas desde esa PC | ADMIN restablece su contraseña en el panel; si es el único ADMIN, `manage.py changepassword` (`docs/seguridad.md`). |
 | **504** en una importación grande | Tardó más de 5 minutos | Sube `timeout` (Gunicorn) y `proxy_read_timeout` (Nginx). |
 
 ## 22. Lista final y pendientes

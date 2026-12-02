@@ -1,5 +1,6 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.utils import timezone
 
 
 class Usuario(AbstractUser):
@@ -20,6 +21,10 @@ class Usuario(AbstractUser):
     # Se activa cuando ADMIN restablece la contraseña: al entrar, el usuario
     # debe cambiarla antes de hacer cualquier otra cosa.
     debe_cambiar_password = models.BooleanField("debe cambiar contraseña", default=False)
+    # Cuándo cambió la contraseña por última vez (la cambie ADMIN, el propio usuario o
+    # `manage.py changepassword`). Los intentos fallidos anteriores ya no cuentan para el
+    # bloqueo: así, restablecer la contraseña desbloquea (usuarios/intentos.py).
+    password_cambiada = models.DateTimeField("contraseña cambiada", null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "usuario"
@@ -27,6 +32,13 @@ class Usuario(AbstractUser):
 
     def __str__(self):
         return self.get_full_name() or self.username
+
+    def set_password(self, raw_password):
+        """Django llama a set_password en TODOS los caminos para cambiar la contraseña
+        (panel, pantalla Cambiar contraseña, manage.py changepassword); aquí se anota la fecha.
+        Quien llama guarda después con save(), y la fecha se guarda junto con la contraseña."""
+        super().set_password(raw_password)
+        self.password_cambiada = timezone.now()
 
     def tiene_rol(self, rol):
         """True si el usuario pertenece al grupo `rol` (por ejemplo 'VAL_MAT')."""
