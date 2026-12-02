@@ -42,9 +42,10 @@ class Catalogo(forms.ModelChoiceField):
 # Orden de columnas definido por Dave (28-nov-2026), que reemplaza al de la Revisión 3 (7.2).
 # Es también el orden del pegado desde Excel (static/js/captura.js, COLUMNAS).
 # Tipo de Material y CeBe son automáticos: no se capturan ni se pegan.
+# La ubicación de la refacción es opcional desde el 2-dic-2026 (pedido de Dave): puede ir vacía.
 CAMPOS_OBLIGATORIOS_ENVIO = [
     "centro", "descripcion", "umb", "grupo_compras", "grupo_articulos", "categoria_valoracion",
-    "ubicacion", "no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo",
+    "no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo",
 ]
 
 
