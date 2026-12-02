@@ -196,4 +196,7 @@ class FlujoTests(Base):
         self.assertContains(r, "General")
         self.assertContains(r, "NISSAN")
         r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "val"})
-        self.assertContains(r, "Modificar 310001 · Marca: «FORD» → «NISSAN»")
+        # Columnas de "Ver solicitud completa": Dato, Valor actual, Valor nuevo (pedido de Dave, 2-dic-2026).
+        self.assertContains(r, "<th>Valor nuevo</th>", html=True)
+        self.assertContains(r, "<td>FORD</td>", html=True)
+        self.assertContains(r, "<td>NISSAN</td>", html=True)

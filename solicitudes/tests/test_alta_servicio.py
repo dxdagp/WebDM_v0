@@ -105,7 +105,8 @@ class FlujoTests(Base):
         r = self.client.get(reverse("solicitudes:pendientes"), {"tab": "val"})
         self.assertContains(r, s.folio)  # la lista: una fila por solicitud
         r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "val"})
-        self.assertContains(r, "Servicio MO · ALINEACION Y BALANCEO")
+        self.assertContains(r, "<td>ALINEACION Y BALANCEO</td>", html=True)
+        self.assertContains(r, "<th>Grupo de artículos</th>", html=True)
 
     def test_dm_exporta_y_termina_con_codigo(self):
         s = self.enviada()

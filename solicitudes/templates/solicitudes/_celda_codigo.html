@@ -1,0 +1,11 @@
+{# Celda Código SAP de altas (AMAT y ASER). En la pestaña de DM es una caja para escribir el código #}
+{# que dio SAP (se pueden pegar varios desde Excel); en las demás pestañas solo se muestra. #}
+{% if activa == "dm" %}
+<td class="{% if p.error_codigo %}con-error{% endif %}">
+  <input class="form-control form-control-sm wd-codigo" name="codigo-{{ p.pk }}" inputmode="numeric" maxlength="6"
+         value="{{ p.codigo_capturado|default:'' }}" aria-label="Código SAP de la partida {{ p.numero }}">
+  {% if p.error_codigo %}<span class="error-celda">{{ p.error_codigo }}</span>{% endif %}
+</td>
+{% else %}
+<td>{{ actual|default:"—" }}</td>
+{% endif %}

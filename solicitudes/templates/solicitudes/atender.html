@@ -74,74 +74,74 @@
     <span class="text-secondary small">Marca la casilla del encabezado para actuar sobre toda la solicitud. Para devolver o cancelar, escribe el motivo de cada partida en su renglón.</span>
   </div>
 
+  {# Columnas propias de cada tipo, las mismas de "Ver solicitud completa" (pedido de Dave, 2-dic-2026). #}
+  {# Una solicitud tiene un solo flujo, así que el encabezado se elige una vez con `f`. #}
+  {% with f=solicitud.flujo %}
   <div class="wd-tabla-caja">
-    <table class="table table-sm mb-0 align-middle wd-bandeja">
+    <table class="wd-tabla wd-catalogo wd-bandeja">
       <thead>
         <tr>
           <th><input type="checkbox" id="todas" aria-label="Seleccionar todas"></th>
-          <th>Partida</th><th>Centro</th><th>Descripción técnica</th><th>UMB</th><th>Grupo art.</th>
-          <th>No. Parte</th><th>Solicitante</th><th>En espera desde</th><th>Motivo</th>
-          {% if activa == "dm" %}<th>Código SAP</th>{% endif %}
+          <th>Partida</th>
+          {% if f == "AMPL_ZRA" %}
+            <th>Material</th><th>Descripción</th><th>Centro nuevo</th><th>Almacén nuevo</th><th>Centro modelo</th>
+            <th>Almacén modelo</th><th>Planificador</th><th>Grupo de compras</th><th>CeBe</th>
+          {% elif f == "STAT_ZRA" %}
+            <th>Material</th><th>Descripción</th><th>Centro</th><th>Movimiento</th><th>Status actual</th><th>Status nuevo</th><th>Motivo del solicitante</th>
+          {% elif f == "ASER_ZSA" %}
+            <th>Tipo</th><th>Descripción</th><th>UMB</th><th>Grupo de artículos</th><th>Código SAP</th>
+          {% elif f == "MOD_ZRA" or f == "MOD_ZSA" %}
+            <th>{% if f == "MOD_ZSA" %}Servicio{% else %}Material{% endif %}</th><th>Descripción</th>
+            {% if f == "MOD_ZRA" %}<th>Centro</th>{% endif %}<th>Dato</th><th>Valor actual</th><th>Valor nuevo</th>
+          {% else %}
+            <th>Centro</th><th>Descripción técnica</th><th>No. Parte Original</th><th>UMB</th><th>Grupo de artículos</th><th>Código SAP</th>
+          {% endif %}
+          <th>Estado</th><th>En espera desde</th><th>Motivo</th>
         </tr>
       </thead>
       <tbody>
       {% for p in partidas %}
-        <tr>
-          <td><input type="checkbox" name="partidas" value="{{ p.pk }}" data-folio="{{ p.solicitud.folio }}" aria-label="Seleccionar {{ p.solicitud.folio }}/{{ p.numero }}"></td>
+        <tr id="partida-{{ p.numero }}">
+          <td><input type="checkbox" name="partidas" value="{{ p.pk }}" data-folio="{{ solicitud.folio }}" aria-label="Seleccionar {{ solicitud.folio }}/{{ p.numero }}"></td>
           <td><a href="{% url 'solicitudes:partida' p.pk %}">{{ p.numero }}</a></td>
-          <td>{{ p.centro.codigo|default:"—" }}</td>
-          {% if p.solicitud.flujo == "AMPL_ZRA" %}
-            {# Ampliación: material que ya existe, hacia un Centro nuevo. #}
-            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Ampliar {{ p.ampliacion.codigo_sap }} · {{ p.ampliacion.material.descripcion }}</a></td>
-            <td>—</td><td>—</td><td>desde {{ p.ampliacion.centro_origen.codigo|default:"—" }}</td>
-          {% elif p.solicitud.flujo == "STAT_ZRA" %}
-            {# Bloqueo / desbloqueo: material, movimiento y el status que queda; las demás columnas, del material. #}
-            {% with d=p.cambio_status m=p.cambio_status.material %}
-            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ d.get_movimiento_display }} {{ d.codigo_sap }} · {{ m.descripcion }} (Status {{ d.status_actual|default:"vacío" }} → {{ d.status_nuevo|default:"vacío" }})</a></td>
-            <td>{{ m.umb|default:"—" }}</td><td>{{ m.grupo_articulos|default:"—" }}</td><td>{{ m.no_parte_original|default:"—" }}</td>
-            {% endwith %}
-          {% elif p.solicitud.flujo == "ASER_ZSA" %}
-            {# Alta de servicio: sin Centro ni No. Parte. #}
-            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Servicio {{ p.servicio.tipo_servicio.codigo }} · {{ p.servicio.descripcion }}</a></td>
-            <td>{{ p.servicio.umb.codigo|default:"—" }}</td><td>{{ p.servicio.grupo_articulos.codigo|default:"—" }}</td><td>—</td>
-          {% elif p.solicitud.flujo == "MOD_ZRA" or p.solicitud.flujo == "MOD_ZSA" %}
-            {# Modificación: qué dato cambia y de qué a qué. #}
-            {% with m=p.modificacion %}
-            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">Modificar {{ m.codigo_sap }} · {{ m.get_campo_display }}: «{{ m.valor_actual|default:"vacío" }}» → «{{ m.valor_nuevo }}»</a></td>
-            <td>—</td><td>—</td><td>{{ m.material.descripcion|default:"—" }}</td>
-            {% endwith %}
-          {% else %}
-          <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ p.alta.descripcion }}</a></td>
-          <td>{{ p.alta.umb.codigo|default:"—" }}</td>
-          <td>{{ p.alta.grupo_articulos.codigo|default:"—" }}</td>
-          <td>{{ p.alta.no_parte_original }}</td>
+          {% if f == "AMPL_ZRA" %}{% with a=p.ampliacion %}
+            <td>{{ a.codigo_sap|default:"—" }}</td><td>{{ a.material.descripcion|default:"—" }}</td>
+            <td>{{ p.centro.codigo|default:"—" }}</td><td>{{ a.almacen_destino.codigo|default:"—" }}</td><td>{{ a.centro_origen.codigo|default:"—" }}</td>
+            <td>{{ a.almacen_modelo.codigo|default:"—" }}</td><td>{{ a.planificador.codigo|default:"—" }}</td><td>{{ a.grupo_compras.codigo|default:"—" }}</td>
+            <td>{{ p.centro.centro_beneficio|default:"—" }}</td>
+          {% endwith %}{% elif f == "STAT_ZRA" %}{% with d=p.cambio_status %}
+            <td>{{ d.codigo_sap|default:"—" }}</td><td>{{ d.material.descripcion|default:"—" }}</td><td>{{ p.centro.codigo|default:"—" }}</td>
+            <td>{{ d.get_movimiento_display|default:"—" }}</td><td>{{ d.status_actual|default:"(vacío)" }}</td>
+            <td>{% if d.movimiento %}{{ d.status_nuevo|default:"(vacío)" }}{% else %}—{% endif %}</td><td>{{ d.motivo|default:"—" }}</td>
+          {% endwith %}{% elif f == "ASER_ZSA" %}{% with s=p.servicio %}
+            <td>{{ s.tipo_servicio.codigo|default:"—" }}</td><td>{{ s.descripcion|default:"—" }}</td><td>{{ s.umb.codigo|default:"—" }}</td>
+            <td>{{ s.grupo_articulos.codigo|default:"—" }}</td>
+            {% include "solicitudes/_celda_codigo.html" with actual=s.codigo_sap %}
+          {% endwith %}{% elif f == "MOD_ZRA" or f == "MOD_ZSA" %}{% with m=p.modificacion %}
+            <td>{{ m.codigo_sap|default:"—" }}</td><td>{{ m.material.descripcion|default:"—" }}</td>
+            {% if f == "MOD_ZRA" %}<td>{{ p.centro.codigo|default:"General" }}</td>{% endif %}
+            <td>{{ m.get_campo_display|default:"—" }}</td><td>{{ m.valor_actual|default:"(vacío)" }}</td><td>{{ m.valor_nuevo|default:"—" }}</td>
+          {% endwith %}{% else %}
+            <td>{{ p.centro.codigo|default:"—" }}</td>
+            <td><a class="text-reset" href="{% url 'solicitudes:partida' p.pk %}">{{ p.alta.descripcion }}</a></td>
+            <td>{{ p.alta.no_parte_original|default:"—" }}</td><td>{{ p.alta.umb.codigo|default:"—" }}</td>
+            <td>{{ p.alta.grupo_articulos.codigo|default:"—" }}</td>
+            {% include "solicitudes/_celda_codigo.html" with actual=p.alta.codigo_sap %}
           {% endif %}
-          <td>{{ p.solicitud.solicitante }}</td>
+          <td><span class="wd-estado">{{ p.estado }}</span></td>
           <td title="hace {{ p.actualizada|timesince }}">{{ p.actualizada|date:"d/m/y H:i" }} {% aviso_vencimiento p %}</td>
           {# Motivo propio de cada partida. Al escribir, el renglón se selecciona solo (bandeja.js). #}
           <td class="wd-libre">
             {% if p.ultimo_motivo %}<div class="small text-secondary mb-1" title="Motivo de la última devolución">Última devolución: {{ p.ultimo_motivo }}</div>{% endif %}
-            <textarea class="form-control form-control-sm wd-motivo" name="motivo-{{ p.pk }}" rows="1" aria-label="Motivo de {{ p.solicitud.folio }}/{{ p.numero }}">{{ p.motivo_capturado|default:'' }}</textarea></td>
-          {% if activa == "dm" and p.solicitud.flujo == "AMPL_ZRA" %}
-            <td class="text-secondary small">Ampliación</td>
-          {% elif activa == "dm" and p.solicitud.flujo == "STAT_ZRA" %}
-            <td class="text-secondary small">{{ p.cambio_status.get_movimiento_display }}</td>
-          {% elif activa == "dm" and p.solicitud.flujo == "MOD_ZRA" or activa == "dm" and p.solicitud.flujo == "MOD_ZSA" %}
-            <td class="text-secondary small">Modificación</td>
-          {% elif activa == "dm" %}
-            <td class="{% if p.error_codigo %}con-error{% endif %}">
-              <input class="form-control form-control-sm wd-codigo" name="codigo-{{ p.pk }}" inputmode="numeric" maxlength="6"
-                     value="{{ p.codigo_capturado|default:'' }}" aria-label="Código SAP">
-              {% if p.error_codigo %}<span class="error-celda">{{ p.error_codigo }}</span>{% endif %}
-            </td>
-          {% endif %}
+            <textarea class="form-control form-control-sm wd-motivo" name="motivo-{{ p.pk }}" rows="1" aria-label="Motivo de {{ solicitud.folio }}/{{ p.numero }}">{{ p.motivo_capturado|default:'' }}</textarea></td>
         </tr>
       {% empty %}
-        <tr><td colspan="12" class="text-secondary">Ninguna partida coincide con el filtro.</td></tr>
+        <tr><td colspan="14" class="text-secondary">Ninguna partida coincide con el filtro.</td></tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% endwith %}
   {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar TXT</b>: un solo archivo con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt o Alta_Ser.txt; este último lleva el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
   {% if activa == "dm" and hay_amat %}<p class="text-secondary small mt-2">Puedes pegar una columna de códigos desde Excel en la primera celda de Código SAP: se llenan hacia abajo. Solo se terminan las partidas que tienen código.</p>{% endif %}
   <p class="text-secondary small mt-2">Haz clic en el número de partida para ver su ficha completa, corregirla o actuar solo sobre ella.</p>

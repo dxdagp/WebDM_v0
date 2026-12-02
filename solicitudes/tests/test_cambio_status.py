@@ -128,13 +128,13 @@ class DatosMaestrosTests(Base):
     def test_bandeja_muestra_el_movimiento(self):
         self.client.force_login(self.dm)
         r = self.client.get(reverse("solicitudes:atender", args=[self.s.pk]) + "?tab=dm")
-        self.assertContains(r, "Desbloquear 310001 · BALATA")
-        self.assertContains(r, "(Status vacío → ZB)")
+        self.assertContains(r, "<th>Status nuevo</th>", html=True)  # columnas propias de STAT
+        self.assertContains(r, "<td>BALATA</td>", html=True)
         self.assertNotContains(r, "Status «")  # el No. Parte ya no lleva el texto del status (reporte de Dave)
         self.client.force_login(self.val)
         flujo.aplicar(self.dm, "devolver_a_validacion", self.ids, "REVISAR")
         r = self.client.get(reverse("solicitudes:atender", args=[self.s.pk]) + "?tab=val")
-        self.assertContains(r, "<td>ABC-9</td>", html=False)
+        self.assertContains(r, "<td>DESCONTINUADO</td>", html=True)
         r = self.client.get(reverse("solicitudes:detalle", args=[self.s.pk]))
         self.assertContains(r, "DESCONTINUADO")
 
