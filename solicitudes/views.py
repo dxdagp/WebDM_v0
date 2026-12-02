@@ -41,13 +41,16 @@ def _datos_automaticos(centros):
     almacenes = {}
     for a in Almacen.objects.filter(centro__in=centros, activo=True).order_by("-predeterminado", "codigo"):
         almacenes.setdefault(a.centro_id, a)
-    grupos = GrupoCompras.objects.filter(centro__in=centros, predeterminado=True, activo=True)
+    grupos = GrupoCompras.objects.filter(centro__in=centros, predeterminado=True, activo=True).select_related("centro")
+    # Las celdas son texto (2-dic-2026), así que todo va por CÓDIGO: {"MTTU": "RC01"}, no por id.
+    codigo_de = {c.pk: c.codigo for c in centros}
     return {
-        "cebe": {str(c.pk): c.centro_beneficio for c in centros},
-        "almacenPredeterminado": {str(c): str(a.pk) for c, a in almacenes.items()},
-        "grupoPredeterminado": {str(g.centro_id): str(g.pk) for g in grupos},
+        "cebe": {c.codigo: c.centro_beneficio for c in centros},
+        "almacenPredeterminado": {codigo_de[c]: a.codigo for c, a in almacenes.items() if c in codigo_de},
+        "grupoPredeterminado": {g.centro.codigo: g.codigo for g in grupos},
         "tipoMaterial": {
-            str(c.pk): c.tipo_material.codigo for c in CategoriaValoracion.objects.select_related("tipo_material")
+            c.codigo.upper(): c.tipo_material.codigo
+            for c in CategoriaValoracion.objects.filter(activo=True).select_related("tipo_material")
         },
     }
 

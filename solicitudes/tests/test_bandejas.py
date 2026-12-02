@@ -145,11 +145,11 @@ class CorreccionTests(TestCase):
         for i, p in enumerate(partidas):
             a = p.alta
             fila = {
-                "pid": p.pk, "centro": p.centro_id, "descripcion": a.descripcion, "ubicacion": a.ubicacion,
+                "pid": p.pk, "centro": p.centro.codigo, "descripcion": a.descripcion, "ubicacion": a.ubicacion,
                 "no_parte_original": a.no_parte_original, "tipo_unidad": a.tipo_unidad, "marca": a.marca,
                 "version": a.version, "anio_modelo": a.anio_modelo, "compatibilidad": a.compatibilidad,
-                "umb": a.umb_id, "grupo_articulos": a.grupo_articulos_id,
-                "categoria_valoracion": a.categoria_valoracion_id, "grupo_compras": a.grupo_compras_id,
+                "umb": a.umb.codigo, "grupo_articulos": a.grupo_articulos.codigo,
+                "categoria_valoracion": a.categoria_valoracion.codigo, "grupo_compras": a.grupo_compras.codigo,
             }
             if i == 0:
                 fila.update(cambios)
@@ -217,11 +217,11 @@ class FichaPartidaTests(TestCase):
     def datos(self, accion, **cambios):
         a = self.p1.alta
         datos = {
-            "accion": accion, "pid": self.p1.pk, "centro": self.p1.centro_id, "descripcion": a.descripcion,
+            "accion": accion, "pid": self.p1.pk, "centro": self.p1.centro.codigo, "descripcion": a.descripcion,
             "ubicacion": a.ubicacion, "no_parte_original": a.no_parte_original, "tipo_unidad": a.tipo_unidad,
             "marca": a.marca, "version": a.version, "anio_modelo": a.anio_modelo, "compatibilidad": "",
-            "umb": a.umb_id, "grupo_articulos": a.grupo_articulos_id,
-            "categoria_valoracion": a.categoria_valoracion_id, "grupo_compras": a.grupo_compras_id,
+            "umb": a.umb.codigo, "grupo_articulos": a.grupo_articulos.codigo,
+            "categoria_valoracion": a.categoria_valoracion.codigo, "grupo_compras": a.grupo_compras.codigo,
         }
         datos.update(cambios)
         return datos

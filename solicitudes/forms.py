@@ -37,6 +37,7 @@ class Catalogo(forms.ModelChoiceField):
     def __init__(self, queryset, **kwargs):
         # empty_label="": la opción vacía se ve como celda en blanco (como Excel), no "---------".
         super().__init__(queryset=queryset.filter(activo=True), required=False, empty_label="", **kwargs)
+        self.error_messages["no_existe"] = "No existe en el catálogo."
 
 
 # Orden de columnas definido por Dave (28-nov-2026), que reemplaza al de la Revisión 3 (7.2).
@@ -52,7 +53,8 @@ CAMPOS_OBLIGATORIOS_ENVIO = [
 class PartidaAltaForm(forms.Form):
     # El orden de declaración es el orden en que se dibujan los campos en la ficha.
     numero = forms.IntegerField(min_value=1, required=False, label="Partida")
-    centro = forms.ModelChoiceField(queryset=Centro.objects.none(), required=False, label="Centro", empty_label="")
+    centro = forms.ModelChoiceField(queryset=Centro.objects.none(), required=False, label="Centro", empty_label="",
+                                    error_messages={"no_existe": "No existe o no es uno de tus Centros."})
     descripcion = CampoTextoSAP(label="Descripción técnica del material")
     umb = Catalogo(UMB.objects.all(), label="Unidad de medida base")
     grupo_compras = Catalogo(GrupoCompras.objects.select_related("centro"), label="Grupo de compras")
@@ -73,13 +75,19 @@ class PartidaAltaForm(forms.Form):
     # el almacén predeterminado del Centro.
     almacen = Catalogo(Almacen.objects.select_related("centro"), label="Almacén")
 
+    # Pedido de Dave (2-dic-2026): sin listas desplegables. Estos datos se escriben o se pegan
+    # como texto (el código) y el servidor revisa que existan en su catálogo al guardar o enviar.
+    CAMPOS_TEXTO = ("centro", "umb", "grupo_compras", "grupo_articulos", "categoria_valoracion", "almacen")
+    POR_CENTRO = {"grupo_compras": "grupo de compras", "almacen": "almacén"}
+
     def __init__(self, *args, centros=None, compartido=None, **kwargs):
         super().__init__(*args, **kwargs)
         # Un usuario solo puede capturar en sus Centros autorizados (Revisión 3, sección 5).
         self.fields["centro"].queryset = centros if centros is not None else Centro.objects.none()
         self.compartido = compartido
-        if compartido is not None:  # en una tabla: los catálogos se consultan una vez para todos los renglones
-            compartir_catalogos(self, compartido)
+        # En una tabla, los catálogos se consultan una vez para todos los renglones (compartido
+        # viene del formset). Una ficha suelta usa su propio diccionario.
+        compartir_catalogos(self, compartido if compartido is not None else {})
 
     @property
     def vacio(self):
@@ -91,13 +99,23 @@ class PartidaAltaForm(forms.Form):
         datos = super().clean()
         if not self.vacio and not datos.get("numero"):
             self.add_error("numero", "Falta el número de partida.")
-        centro, grupo = datos.get("centro"), datos.get("grupo_compras")
-        if centro and grupo and grupo.centro_id != centro.id:
-            self.add_error("grupo_compras", "Este grupo de compras no pertenece al Centro de la partida.")
+        centro = datos.get("centro")
+        for nombre, texto in self.POR_CENTRO.items():
+            # El mismo código (RC01, G01) puede existir en varios Centros: se busca el del Centro de
+            # la partida. Así se cumple la relación Centro–Almacén y Centro–Grupo de compras.
+            elegido = datos.get(nombre)
+            if not elegido:
+                continue
+            if not centro:
+                if "centro" not in self.errors:
+                    self.add_error(nombre, f"Captura el Centro para revisar el {texto}.")
+                continue
+            del_centro = [x for x in self.fields[nombre].por_codigo.get(elegido.codigo.upper(), []) if x.centro_id == centro.id]
+            if del_centro:
+                datos[nombre] = del_centro[0]
+            else:
+                self.add_error(nombre, f"No es un {texto} de {centro.codigo}.")
         almacen = datos.get("almacen")
-        if centro and almacen and almacen.centro_id != centro.id:
-            # La relación Centro–Almacén: el almacén tiene que ser de ESE Centro.
-            self.add_error("almacen", "Este almacén no pertenece al Centro de la partida.")
         if centro and not almacen and not self._centro_tiene_almacen(centro):
             self.add_error("almacen", "Este Centro no tiene almacenes activos; avisa a ADMIN.")
         return datos

@@ -51,13 +51,13 @@ class VolumenTests(TestCase):
         self.assertEqual(Partida.objects.count(), N)
 
     def test_alta_de_1200_partidas(self):
-        filas = [{"numero": 10 * (i + 1), "centro": self.c["mttu"].pk, "descripcion": f"FILTRO {i}"} for i in range(N)]
+        filas = [{"numero": 10 * (i + 1), "centro": self.c["mttu"].codigo, "descripcion": f"FILTRO {i}"} for i in range(N)]
         r, segundos = self.post(reverse("solicitudes:nueva_amat"), "guardar", filas)
         self.assertContains(r, "Borrador guardado")
         self.assertEqual(Solicitud.objects.get().partidas.count(), N)
 
     def test_mas_del_maximo_marca_error(self):
-        filas = [{"numero": 10 * (i + 1), "centro": self.c["mttu"].pk, "descripcion": "X"} for i in range(settings.MAX_PARTIDAS + 1)]
+        filas = [{"numero": 10 * (i + 1), "centro": self.c["mttu"].codigo, "descripcion": "X"} for i in range(settings.MAX_PARTIDAS + 1)]
         r, _ = self.post(reverse("solicitudes:nueva_amat"), "guardar", filas)
         self.assertContains(r, f"Máximo {settings.MAX_PARTIDAS} partidas por solicitud")
         self.assertFalse(Solicitud.objects.exists())
