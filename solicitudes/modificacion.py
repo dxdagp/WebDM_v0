@@ -25,7 +25,7 @@ from django.utils import timezone
 
 from catalogo_sap import historial
 from catalogo_sap.models import MaterialCentro, MaterialSAP
-from catalogos.models import Almacen, Centro, GrupoArticulos, GrupoCompras, UbicacionRefaccion
+from catalogos.models import Almacen, Centro, GrupoArticulos, GrupoCompras
 
 from .folios import siguiente_folio
 from .forms import LIMITE
@@ -74,7 +74,7 @@ def nombre_catalogo(flujo):
 def precargar(codigos, flujo):
     """Materiales de todos los códigos de la tabla, sus renglones por Centro y los catálogos.
 
-    Son 6 consultas en total, sin importar si la tabla tiene 5 o 2,000 renglones.
+    Son 5 consultas en total, sin importar si la tabla tiene 5 o 2,000 renglones.
     """
     codigos = {x for x in codigos if x}
     materiales = {m.codigo: m for m in MaterialSAP.objects.filter(codigo__in=codigos, es_servicio=es_servicio(flujo))}
@@ -84,7 +84,6 @@ def precargar(codigos, flujo):
         "materiales": materiales,
         "material_centro": por_centro,
         C.GRUPO_ARTICULOS: {x.codigo for x in GrupoArticulos.objects.filter(activo=True)},
-        C.UBICACION: {x.codigo for x in UbicacionRefaccion.objects.filter(activo=True)},
         C.GRUPO_COMPRAS: por_centro_de(GrupoCompras),
         C.ALMACEN: por_centro_de(Almacen),
     }
@@ -126,7 +125,11 @@ def normalizar(campo, texto, centro, c):
         if not (len(texto) == 4 and texto.isdigit() and 1900 <= int(texto) <= 2100):
             return texto, "El año debe tener 4 dígitos (1900 a 2100)."
         return texto, None
-    if campo in (C.GRUPO_ARTICULOS, C.UBICACION):
+    if campo == C.UBICACION:
+        # Texto libre (2-dic-2026): sin catálogo; solo mayúsculas, sin acentos y máximo 20.
+        valor = texto_sap(texto)
+        return valor, ("Máximo 20 caracteres." if len(valor) > 20 else None)
+    if campo == C.GRUPO_ARTICULOS:
         valor = texto.upper()
         if valor not in c[campo]:
             return valor, f"No existe en el catálogo de {C(campo).label.lower()}."

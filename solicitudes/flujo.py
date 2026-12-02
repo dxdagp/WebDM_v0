@@ -95,7 +95,7 @@ def faltantes(partida):
         if campo == "centro":
             valor, nombre = partida.centro_id, "Centro"
         else:
-            # attname es "ubicacion_id" para una llave foránea y "descripcion" para un texto:
+            # attname es "umb_id" para una llave foránea y "descripcion" para un texto:
             # así se lee el valor sin hacer otra consulta para traer el catálogo.
             field = alta._meta.get_field(campo)
             valor, nombre = getattr(alta, field.attname), field.verbose_name
@@ -322,7 +322,7 @@ def terminar_con_codigos(usuario, codigos):
                 tipo_material=alta.tipo_material.codigo if alta.tipo_material else "",
                 umb=alta.umb.codigo if alta.umb else "", no_parte_original=alta.no_parte_original,
                 grupo_articulos=alta.grupo_articulos.codigo if alta.grupo_articulos else "",
-                ubicacion=alta.ubicacion.codigo if alta.ubicacion else "", tipo_unidad=alta.tipo_unidad,
+                ubicacion=alta.ubicacion, tipo_unidad=alta.tipo_unidad,
                 marca=alta.marca, version=alta.version, anio_modelo=alta.anio_modelo,
                 compatibilidad=alta.compatibilidad,
                 origen=MaterialSAP.Origen.WEBDM, folio_origen=p.solicitud.folio or "", partida_origen=p,

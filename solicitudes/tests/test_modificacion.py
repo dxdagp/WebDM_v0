@@ -51,6 +51,12 @@ class CapturaTests(Base):
         d = Partida.objects.get().modificacion
         self.assertEqual((d.valor_actual, d.valor_nuevo, d.partida.centro), ("FORD", "NISSAN", None))
 
+    def test_ubicacion_es_texto_libre(self):
+        # 2-dic-2026: la ubicación ya no se valida contra un catálogo.
+        r = self.post(self.sol, "guardar", self.renglon(campo="UBICACION", valor="anaquel ñ-4"))
+        self.assertContains(r, "Todo está correcto")
+        self.assertEqual(Partida.objects.get().modificacion.valor_nuevo, "ANAQUEL Ñ-4")
+
     def test_dato_general_ignora_el_centro(self):
         self.post(self.sol, "guardar", self.renglon(centro=self.c["mttu"]))
         self.assertIsNone(Partida.objects.get().centro)
@@ -80,6 +86,8 @@ class CapturaTests(Base):
         self.assertContains(r, "4 dígitos")
         r = self.post(self.sol, "guardar", self.renglon(campo="GRUPO_ARTICULOS", valor="XX"))
         self.assertContains(r, "No existe en el catálogo de grupo de artículos")
+        r = self.post(self.sol, "guardar", self.renglon(campo="UBICACION", valor="X" * 21))
+        self.assertContains(r, "Máximo 20 caracteres")
         r = self.post(self.sol, "guardar", self.renglon(codigo="999999"))
         self.assertContains(r, "No existe en el catálogo de materiales")
 

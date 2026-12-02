@@ -122,7 +122,9 @@ class DetalleAlta(models.Model):
 
     partida = models.OneToOneField(Partida, on_delete=models.CASCADE, primary_key=True, related_name="alta")
     descripcion = models.CharField("descripción técnica", max_length=40, blank=True)
-    ubicacion = models.ForeignKey("catalogos.UbicacionRefaccion", on_delete=models.PROTECT, null=True, blank=True)
+    # Texto libre desde el 2-dic-2026 (pedido de Dave): ya no se valida contra un catálogo.
+    # 20 caracteres, igual que la columna "ubicacion" del catálogo de materiales (MaterialSAP).
+    ubicacion = models.CharField("ubicación de la refacción", max_length=20, blank=True)
     no_parte_original = models.CharField("No. Parte Original", max_length=40, blank=True)
     tipo_unidad = models.CharField("tipo de unidad", max_length=40, blank=True)
     marca = models.CharField("marca de la unidad", max_length=40, blank=True)

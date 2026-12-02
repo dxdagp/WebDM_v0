@@ -15,7 +15,7 @@ from django.db import transaction
 
 from catalogos.models import (
     Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, Planificador, TipoMaterial, TipoServicio,
-    UbicacionRefaccion, UMB,
+    UMB,
 )
 
 CLAVE_DEMO = "demo-webdm-2026"
@@ -39,7 +39,6 @@ class Command(BaseCommand):
             Planificador.objects.get_or_create(centro=centro, codigo="P01", defaults={"predeterminado": True})
 
         for modelo, valores in [
-            (UbicacionRefaccion, [("MOTOR", "Motor"), ("FRENOS", "Frenos"), ("SUSP", "Suspensión")]),
             (UMB, [("PZA", "Pieza"), ("JGO", "Juego"), ("LT", "Litro"), ("SER", "Servicio"), ("H", "Hora")]),
             (GrupoArticulos, [("REF01", "Filtros"), ("REF02", "Frenos"), ("SER01", "Servicios")]),
         ]:

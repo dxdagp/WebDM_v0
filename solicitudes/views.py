@@ -560,7 +560,7 @@ def _acciones_posibles(usuario, partida):
 def partida(request, pk):
     p = get_object_or_404(
         Partida.objects.select_related(
-            "solicitud__solicitante", "centro", "alta__ubicacion", "alta__umb", "alta__grupo_articulos",
+            "solicitud__solicitante", "centro", "alta__umb", "alta__grupo_articulos",
             "alta__categoria_valoracion", "alta__tipo_material", "alta__almacen", "alta__grupo_compras",
         ),
         pk=pk,
@@ -841,7 +841,7 @@ def _flujo_mod(tipo):
 
 def _datos_modificacion(centros, flujo_mod):
     """Lo que usa static/js/modificacion.js: la lista de datos, sus catálogos y la URL del material."""
-    from catalogos.models import GrupoArticulos, UbicacionRefaccion
+    from catalogos.models import GrupoArticulos
 
     por_centro = lambda modelo: {  # noqa: E731
         str(c.pk): [x.codigo for x in modelo.objects.filter(centro=c, activo=True).order_by("codigo")] for c in centros
@@ -851,7 +851,6 @@ def _datos_modificacion(centros, flujo_mod):
                    for c in modificacion.campos_de(flujo_mod)],
         "catalogos": {
             "GRUPO_ARTICULOS": list(GrupoArticulos.objects.filter(activo=True).order_by("codigo").values_list("codigo", flat=True)),
-            "UBICACION": list(UbicacionRefaccion.objects.filter(activo=True).order_by("codigo").values_list("codigo", flat=True)),
         },
         "porCentro": {"GRUPO_COMPRAS": por_centro(GrupoCompras), "ALMACEN": por_centro(Almacen)},
         "centros": {c.codigo: str(c.pk) for c in centros},

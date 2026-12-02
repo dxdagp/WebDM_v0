@@ -145,7 +145,7 @@ class CorreccionTests(TestCase):
         for i, p in enumerate(partidas):
             a = p.alta
             fila = {
-                "pid": p.pk, "centro": p.centro_id, "descripcion": a.descripcion, "ubicacion": a.ubicacion_id,
+                "pid": p.pk, "centro": p.centro_id, "descripcion": a.descripcion, "ubicacion": a.ubicacion,
                 "no_parte_original": a.no_parte_original, "tipo_unidad": a.tipo_unidad, "marca": a.marca,
                 "version": a.version, "anio_modelo": a.anio_modelo, "compatibilidad": a.compatibilidad,
                 "umb": a.umb_id, "grupo_articulos": a.grupo_articulos_id,
@@ -218,7 +218,7 @@ class FichaPartidaTests(TestCase):
         a = self.p1.alta
         datos = {
             "accion": accion, "pid": self.p1.pk, "centro": self.p1.centro_id, "descripcion": a.descripcion,
-            "ubicacion": a.ubicacion_id, "no_parte_original": a.no_parte_original, "tipo_unidad": a.tipo_unidad,
+            "ubicacion": a.ubicacion, "no_parte_original": a.no_parte_original, "tipo_unidad": a.tipo_unidad,
             "marca": a.marca, "version": a.version, "anio_modelo": a.anio_modelo, "compatibilidad": "",
             "umb": a.umb_id, "grupo_articulos": a.grupo_articulos_id,
             "categoria_valoracion": a.categoria_valoracion_id, "grupo_compras": a.grupo_compras_id,

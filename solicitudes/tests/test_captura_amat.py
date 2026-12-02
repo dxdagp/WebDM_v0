@@ -6,10 +6,10 @@ from django.test import TestCase
 from django.urls import reverse
 
 from catalogos.models import (
-    Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial, UbicacionRefaccion, UMB,
+    Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial, UMB,
 )
 from catalogo_sap.models import MaterialSAP
-from solicitudes.models import ImagenPartida, Partida, Solicitud
+from solicitudes.models import DetalleAlta, ImagenPartida, Partida, Solicitud
 from solicitudes.tests.datos import poner_imagen
 
 
@@ -23,7 +23,7 @@ class BaseCaptura(TestCase):
         Almacen.objects.create(centro=cls.mttu, codigo="RC01", predeterminado=True)
         cls.grupo_mttu = GrupoCompras.objects.create(centro=cls.mttu, codigo="G01", predeterminado=True)
         cls.grupo_meix = GrupoCompras.objects.create(centro=cls.meix, codigo="G01", predeterminado=True)
-        cls.ubicacion = UbicacionRefaccion.objects.create(codigo="MOTOR", descripcion="Motor")
+        cls.ubicacion = "MOTOR"  # texto libre desde el 2-dic-2026
         cls.umb = UMB.objects.create(codigo="PZA", descripcion="Pieza")
         cls.grupo_art = GrupoArticulos.objects.create(codigo="GA1", descripcion="Filtros")
         tipo = TipoMaterial.objects.create(codigo="ZRA", descripcion="Refacciones")
@@ -40,7 +40,7 @@ class BaseCaptura(TestCase):
         """Un renglón completo y válido; `cambios` permite romperlo a propósito."""
         datos = {
             "numero": 10 * (i + 1), "centro": self.mttu.pk, "descripcion": "Filtro de aire",
-            "ubicacion": self.ubicacion.pk, "no_parte_original": "abc-123", "tipo_unidad": "Tractocamión",
+            "ubicacion": self.ubicacion, "no_parte_original": "abc-123", "tipo_unidad": "Tractocamión",
             "marca": "Marca", "version": "V1", "anio_modelo": "2024", "compatibilidad": "",
             "umb": self.umb.pk, "grupo_articulos": self.grupo_art.pk, "categoria_valoracion": self.categoria.pk,
             "grupo_compras": self.grupo_mttu.pk,
@@ -76,6 +76,13 @@ class CapturaAmatTests(BaseCaptura):
         respuesta = self.post("guardar", self.fila(anio_modelo="20A4"))
         self.assertContains(respuesta, "Debe tener 4 dígitos")
         self.assertFalse(Solicitud.objects.exists())
+
+    def test_ubicacion_es_texto_libre(self):
+        # 2-dic-2026: cualquier texto sirve; se guarda en MAYÚSCULAS y sin acentos, máximo 20.
+        self.post("guardar", self.fila(ubicacion="Pasillo 3, anaquel b"))
+        self.assertEqual(DetalleAlta.objects.get().ubicacion, "PASILLO 3, ANAQUEL B")
+        r = self.post("guardar", self.fila(i=0, numero=20, ubicacion="X" * 21), solicitud=Solicitud.objects.get())
+        self.assertContains(r, "20 caracteres")
 
     def test_enviar_incompleto_marca_errores_y_queda_borrador(self):
         # Desde la fase 4 un envío que no pasa se guarda como borrador (para no perder las imágenes).
