@@ -84,6 +84,12 @@ class CapturaAmatTests(BaseCaptura):
         r = self.post("guardar", self.fila(i=0, numero=20, ubicacion="X" * 21), solicitud=Solicitud.objects.get())
         self.assertContains(r, "20 caracteres")
 
+    def test_ubicacion_vacia_si_se_envia(self):
+        # 2-dic-2026: la ubicación ya no es obligatoria al Enviar.
+        self.borrador_con_imagenes(self.fila(ubicacion=""))
+        self.post("enviar", self.fila(ubicacion=""), solicitud=Solicitud.objects.get())
+        self.assertIsNotNone(Solicitud.objects.get().folio)
+
     def test_enviar_incompleto_marca_errores_y_queda_borrador(self):
         # Desde la fase 4 un envío que no pasa se guarda como borrador (para no perder las imágenes).
         respuesta = self.post("enviar", self.fila(marca=""))

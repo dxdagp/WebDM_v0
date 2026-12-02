@@ -12,8 +12,10 @@ Pedido de Dave: "quita la validación al campo de ubicación, debe ser un campo 
 | Panel de administración, Catálogos | Existía "Ubicaciones de refacción" | Ya no existe |
 
 Reglas que se conservan: el texto se guarda en MAYÚSCULAS y sin acentos (la Ñ se queda), máximo
-**20 caracteres** (el mismo largo de la columna `ubicacion` del catálogo de materiales). Sigue siendo
-obligatoria al **Enviar** una solicitud AMAT_ZRA; en borrador puede ir vacía.
+**20 caracteres** (el mismo largo de la columna `ubicacion` del catálogo de materiales).
+Además **ya no es obligatoria** (pedido de Dave, mismo día): se puede Enviar una solicitud AMAT_ZRA
+con la ubicación vacía. Se quitó `"ubicacion"` de `CAMPOS_OBLIGATORIOS_ENVIO` (`solicitudes/forms.py`),
+la lista que revisan Enviar, Aprobar y Finalizar. No hay migración: la columna ya admitía vacío.
 
 ## Paso a paso del código
 
