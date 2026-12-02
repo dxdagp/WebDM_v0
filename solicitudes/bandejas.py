@@ -12,7 +12,7 @@ from django.db.models import Count, Min, OuterRef, Subquery
 
 from . import alcance
 from .flujo import roles_de
-from .models import Evento, Partida, Solicitud
+from .models import Evento, ImagenPartida, Partida, Solicitud
 
 E = Partida.Estado
 
@@ -98,12 +98,18 @@ def con_datos_de_tabla(queryset):
     )
     return (
         queryset.select_related("solicitud__solicitante", "centro", "alta__grupo_articulos", "alta__umb",
+                                 # Todas las columnas que capturó el solicitante en AMAT (pedido de Dave, 2-dic-2026).
+                                 "alta__tipo_material", "alta__grupo_compras", "alta__categoria_valoracion", "alta__almacen",
                                  "ampliacion__material", "ampliacion__centro_origen",
                                  "ampliacion__almacen_destino", "ampliacion__almacen_modelo", "ampliacion__planificador",
                                  "ampliacion__grupo_compras",
                                  "modificacion__material", "cambio_status__material", "servicio__umb", "servicio__tipo_servicio", "servicio__grupo_articulos")
         # Subquery = un SELECT dentro del SELECT: para cada partida trae el motivo de su devolución más reciente.
-        .annotate(ultimo_motivo=Subquery(ultimo_motivo))
+        .annotate(ultimo_motivo=Subquery(ultimo_motivo),
+                  # Cuántas imágenes tiene cada partida. Subquery y no Count(): Count con JOIN
+                  # obligaría a agrupar (GROUP BY) todas las columnas de arriba.
+                  n_imagenes=Subquery(ImagenPartida.objects.filter(partida=OuterRef("pk")).order_by()
+                                      .values("partida").annotate(n=Count("pk")).values("n")[:1]))
         .order_by("actualizada")
     )
 
