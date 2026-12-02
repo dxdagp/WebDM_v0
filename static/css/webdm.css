@@ -176,3 +176,9 @@ td.wd-error { background: #FFEBE9; }
 .wd-logos img { max-height: 48px; max-width: 160px; object-fit: contain; }
 .wd-logo-vacio { display: inline-flex; align-items: center; justify-content: center; width: 140px; height: 48px;
   border: 1px dashed #AFB8C1; border-radius: 4px; color: #8C959F; font-size: .85rem; }
+
+/* Pantalla para atender una solicitud: tabla estilo Excel con casilla, código y motivo por renglón. */
+.wd-tabla.wd-bandeja input[type="checkbox"] { width: auto; min-width: 0; height: auto; margin: 0 auto; }
+.wd-tabla.wd-bandeja .wd-codigo { width: 100px; min-width: 0; border: 1px solid #C8C8C8; background: #fff; }
+.wd-tabla.wd-bandeja .wd-motivo { display: block; width: 100%; box-sizing: border-box; min-width: 220px; border: 1px solid #C8C8C8; border-radius: 0; font: inherit; padding: 1px 5px; }
+.wd-tabla.wd-bandeja td.wd-libre { white-space: normal; padding: 2px 6px; }
