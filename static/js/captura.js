@@ -2,7 +2,9 @@
  * Tabla tipo Excel de WebDM (Revisión 3, sección 6).
  *
  * Hace cuatro cosas en el navegador:
- *   1. Pegado masivo desde Excel a partir de la celda seleccionada.
+ *   1. Pegado masivo desde Excel a partir de la celda seleccionada. Todas las celdas son
+ *      texto (sin listas desplegables, pedido de Dave 2-dic-2026); el servidor revisa que
+ *      cada código exista en su catálogo al guardar o enviar.
  *   2. Agregar y quitar renglones (actualizando el conteo del formset).
  *   3. Llenar las columnas automáticas: CeBe, Tipo de Material, Almacén y el
  *      Grupo de compras predeterminado del Centro.
@@ -31,17 +33,19 @@
 
   function filas() { return Array.prototype.slice.call(cuerpo.querySelectorAll("tr.wd-fila")); }
   function campo(fila, nombre) { return fila.querySelector('[name$="-' + nombre + '"]'); }
+  // Las celdas de catálogo son texto (2-dic-2026): se compara el código en mayúsculas.
+  function codigo(fila, nombre) { return (campo(fila, nombre).value || "").trim().toUpperCase(); }
 
   // ---- 3. Columnas automáticas ------------------------------------------------
   function actualizarAutomaticos(fila) {
-    var centro = campo(fila, "centro").value;
-    var categoria = campo(fila, "categoria_valoracion").value;
+    var centro = codigo(fila, "centro");
+    var categoria = codigo(fila, "categoria_valoracion");
     fila.querySelector('[data-auto="cebe"]').textContent = datos.cebe[centro] || "—";
     fila.querySelector('[data-auto="tipo"]').textContent = datos.tipoMaterial[categoria] || "—";
   }
 
   function alCambiarCentro(fila) {
-    var centro = campo(fila, "centro").value;
+    var centro = codigo(fila, "centro");
     var grupo = campo(fila, "grupo_compras");
     // Propone el grupo predeterminado del Centro si el usuario aún no eligió uno.
     if (!grupo.value && datos.grupoPredeterminado[centro]) grupo.value = datos.grupoPredeterminado[centro];
@@ -80,24 +84,6 @@
   // ---- 1. Pegado desde Excel --------------------------------------------------
   // Excel copia las celdas como texto: columnas separadas por tabulador (\t)
   // y renglones por salto de línea (\n o \r\n).
-  function elegirOpcion(select, texto, fila) {
-    var buscado = texto.trim().toUpperCase();
-    if (!buscado) { select.value = ""; return; }
-    var porCentro = select.name.endsWith("grupo_compras") || select.name.endsWith("almacen");
-    var centro = porCentro ? campo(fila, "centro") : null;
-    var centroTexto = centro && centro.selectedIndex > 0 ? centro.options[centro.selectedIndex].text : "";
-    var candidatos = Array.prototype.filter.call(select.options, function (op) {
-      if (!op.value) return false;
-      var partes = op.text.toUpperCase().split(" · "); // las opciones se ven como "CODIGO · DESCRIPCIÓN"
-      return op.text.toUpperCase() === buscado || partes.indexOf(buscado) !== -1;
-    });
-    // En Grupo de compras y Almacén el mismo código puede existir en varios Centros: preferimos el del renglón.
-    var elegido = candidatos.filter(function (op) { return !centroTexto || op.text.indexOf(centroTexto + " · ") === 0; })[0]
-      || candidatos[0];
-    select.value = elegido ? elegido.value : "";
-    if (!elegido) select.closest("td").classList.add("con-error");
-  }
-
   function pegar(evento) {
     var celda = evento.target;
     var fila = celda.closest("tr.wd-fila");
@@ -118,8 +104,7 @@
         var nombreCol = COLUMNAS[columnaInicial + j];
         if (!nombreCol) return; // sobran columnas a la derecha: se ignoran
         var el = campo(destino, nombreCol);
-        if (el.tagName === "SELECT") elegirOpcion(el, valor, destino);
-        else el.value = valor.trim();
+        el.value = valor.trim();
       });
       alCambiarCentro(destino);
     });

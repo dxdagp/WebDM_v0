@@ -39,11 +39,11 @@ class BaseCaptura(TestCase):
     def fila(self, i=0, **cambios):
         """Un renglón completo y válido; `cambios` permite romperlo a propósito."""
         datos = {
-            "numero": 10 * (i + 1), "centro": self.mttu.pk, "descripcion": "Filtro de aire",
+            "numero": 10 * (i + 1), "centro": self.mttu.codigo, "descripcion": "Filtro de aire",
             "ubicacion": self.ubicacion, "no_parte_original": "abc-123", "tipo_unidad": "Tractocamión",
             "marca": "Marca", "version": "V1", "anio_modelo": "2024", "compatibilidad": "",
-            "umb": self.umb.pk, "grupo_articulos": self.grupo_art.pk, "categoria_valoracion": self.categoria.pk,
-            "grupo_compras": self.grupo_mttu.pk,
+            "umb": self.umb.codigo, "grupo_articulos": self.grupo_art.codigo, "categoria_valoracion": self.categoria.codigo,
+            "grupo_compras": self.grupo_mttu.codigo,
         }
         datos.update(cambios)
         return {f"form-{i}-{k}": v for k, v in datos.items()}
@@ -114,12 +114,22 @@ class CapturaAmatTests(BaseCaptura):
         self.post("enviar", self.fila(), solicitud=solicitud)
         self.assertEqual(Partida.objects.get().estado, Partida.Estado.EN_DM)
 
+    def test_celdas_de_catalogo_son_texto(self):
+        # 2-dic-2026: sin listas. Se escribe el código (en minúsculas también sirve) y se revisa al guardar.
+        r = self.client.get(reverse("solicitudes:nueva_amat"))
+        self.assertNotContains(r, "<select")
+        self.post("guardar", self.fila(centro="mttu", umb="pza", grupo_articulos="ga1"))
+        self.assertEqual(Partida.objects.get().alta.umb, self.umb)
+        r = self.post("guardar", self.fila(umb="XYZ"), solicitud=Solicitud.objects.get())
+        self.assertContains(r, "No existe en el catálogo.")
+
     def test_grupo_de_compras_de_otro_centro_no(self):
-        respuesta = self.post("guardar", self.fila(grupo_compras=self.grupo_meix.pk))
-        self.assertContains(respuesta, "no pertenece al Centro")
+        GrupoCompras.objects.create(centro=self.meix, codigo="G09")
+        respuesta = self.post("guardar", self.fila(grupo_compras="G09"))
+        self.assertContains(respuesta, "No es un grupo de compras de MTTU")
 
     def test_centro_no_autorizado_no(self):
-        respuesta = self.post("guardar", self.fila(centro=self.meix.pk))
+        respuesta = self.post("guardar", self.fila(centro=self.meix.codigo))
         self.assertContains(respuesta, "con-error")
         self.assertFalse(Solicitud.objects.exists())
 
@@ -241,15 +251,22 @@ class BorradorVacioTests(BaseCaptura):
 class AlmacenEditableTests(BaseCaptura):
     """Pedido de Dave: el almacén se puede elegir, pero tiene que ser del Centro de la partida."""
 
+    def test_mismo_codigo_en_dos_centros_toma_el_de_la_partida(self):
+        # RC01 existe en MTTU y en MEIX: se guarda el de MTTU (Centro de la partida).
+        Almacen.objects.create(centro=self.meix, codigo="RC02")
+        rc02 = Almacen.objects.create(centro=self.mttu, codigo="RC02")
+        self.post("guardar", self.fila(almacen="rc02"))
+        self.assertEqual(Partida.objects.get().alta.almacen, rc02)
+
     def test_almacen_de_otro_centro_no(self):
         otro = Almacen.objects.create(centro=self.meix, codigo="RC09")
-        r = self.post("guardar", self.fila(almacen=otro.pk))
-        self.assertContains(r, "no pertenece al Centro")
+        r = self.post("guardar", self.fila(almacen=otro.codigo))
+        self.assertContains(r, "No es un almacén de MTTU")
         self.assertFalse(Solicitud.objects.exists())
 
     def test_elige_otro_almacen_del_centro(self):
         rc02 = Almacen.objects.create(centro=self.mttu, codigo="RC02")
-        self.post("guardar", self.fila(almacen=rc02.pk))
+        self.post("guardar", self.fila(almacen=rc02.codigo))
         self.assertEqual(Partida.objects.get().alta.almacen, rc02)
 
     def test_vacio_toma_el_predeterminado_o_el_primero(self):
