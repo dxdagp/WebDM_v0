@@ -63,6 +63,8 @@
       {# Altas AMAT: DM escribe el Código SAP que le dio SAP en cada renglón. Las ampliaciones ya traen código. #}
       {% if hay_amat %}<button formaction="{% url 'solicitudes:terminar_dm' %}" class="btn btn-primary btn-sm" data-codigos>Terminar altas con el código capturado</button>{% endif %}
       <button name="accion" value="devolver_a_validacion" class="btn btn-outline-secondary btn-sm" data-verbo="devolver a validación" data-motivo>Devolver a VAL_MAT</button>
+      {# DM cancela lo marcado con el motivo de cada renglón, en todos los tipos (pedido de Dave, 3-dic-2026). #}
+      <button name="accion" value="cancelar_dm" class="btn btn-outline-danger btn-sm" data-verbo="cancelar" data-motivo>Cancelar</button>
       {% if hay_lote %}
         {# Exportar lo marcado: TXT para SAP, portapapeles o Excel (pedido de Dave, 3-dic-2026). Los tres llevan #}
         {# el mismo contenido. Un <details> abre y cierra el menú sin JavaScript, como en el catálogo. #}

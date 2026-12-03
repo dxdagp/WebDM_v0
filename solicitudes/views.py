@@ -305,7 +305,7 @@ def accion_en_bloque(request):
         textos = {
             "aprobar": "aprobada(s) y enviada(s) a Datos Maestros", "devolver": "devuelta(s) al solicitante",
             "cancelar": "cancelada(s)", "reenviar": "reenviada(s)", "cancelar_propia": "cancelada(s)",
-            "devolver_a_validacion": "devuelta(s) a validación",
+            "devolver_a_validacion": "devuelta(s) a validación", "cancelar_dm": "cancelada(s)",
             "excluir": "excluida(s); ya no salen en el TXT",
         }
         messages.success(request, f"{n} partida(s) {textos[accion]}.")
@@ -557,6 +557,7 @@ ETIQUETAS_ACCION = {
     "devolver_a_validacion": ("Devolver a VAL_MAT", "btn-outline-secondary"),
     "cancelar": ("Cancelar partida", "btn-outline-danger"),
     "cancelar_propia": ("Cancelar partida", "btn-outline-danger"),
+    "cancelar_dm": ("Cancelar partida", "btn-outline-danger"),
 }
 PESTANA_DE_ESTADO = {
     Partida.Estado.DEVUELTA_SOL: "sol", Partida.Estado.EN_VALIDACION: "val", Partida.Estado.EN_DM: "dm",

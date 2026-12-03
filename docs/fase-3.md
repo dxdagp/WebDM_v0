@@ -55,7 +55,7 @@ TRANSICIONES = {
 }
 ```
 
-Cada renglón dice: **quién** puede hacerla, **desde** qué estado, **hacia** cuál, qué **evento** se registra y si pide motivo o exige la partida completa. Lo que no está en la tabla, no se puede hacer: por ejemplo, no hay ninguna transición de DM a DEVUELTA_SOL ni a CANCELADA, así que DM no puede devolver al solicitante ni cancelar (Revisión 3, sección 4).
+Cada renglón dice: **quién** puede hacerla, **desde** qué estado, **hacia** cuál, qué **evento** se registra y si pide motivo o exige la partida completa. Lo que no está en la tabla, no se puede hacer: por ejemplo, no hay ninguna transición de DM a DEVUELTA_SOL, así que DM no puede devolver al solicitante (Revisión 3, sección 4). Desde el 3-dic-2026 DM sí cancela con `cancelar_dm` (ver docs/dm-cancela.md).
 
 `Transicion` es una **dataclass**: una clase que solo guarda datos. `frozen=True` la hace de solo lectura, así nadie la cambia por accidente.
 

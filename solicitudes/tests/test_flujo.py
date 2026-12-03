@@ -62,12 +62,35 @@ class AccionesValidadorTests(TestCase):
         with self.assertRaisesMessage(flujo.AccionNoPermitida, "Centro"):
             flujo.aplicar(otro, "aprobar", self.ids)
 
-    def test_dm_no_puede_cancelar_ni_devolver_al_solicitante(self):
+    def test_dm_no_puede_devolver_al_solicitante(self):
         flujo.aplicar(self.val, "aprobar", self.ids)
+        # "cancelar" y "devolver" son del validador; DM usa sus propias acciones.
         for accion in ("cancelar", "devolver"):
             with self.assertRaises(flujo.AccionNoPermitida):
                 flujo.aplicar(self.dm, accion, self.ids, motivo="x")
         flujo.aplicar(self.dm, "devolver_a_validacion", self.ids, motivo="Revisar UMB")
+        self.assertEqual(self.estados(), [E.EN_VALIDACION] * 3)
+
+    def test_dm_cancela_con_motivo_por_partida(self):
+        """Pedido de Dave (3-dic-2026): DM cancela lo marcado, cada partida con su motivo."""
+        flujo.aplicar(self.val, "aprobar", self.ids)
+        with self.assertRaisesMessage(flujo.AccionNoPermitida, "motivo"):
+            flujo.aplicar(self.dm, "cancelar_dm", self.ids[:2], {self.ids[0]: "Ya existe en SAP"})
+        self.assertEqual(self.estados(), [E.EN_DM] * 3)  # todo o nada
+        flujo.aplicar(self.dm, "cancelar_dm", self.ids[:2], {self.ids[0]: "Ya existe en SAP", self.ids[1]: "No procede"})
+        self.assertEqual(self.estados(), [E.CANCELADA, E.CANCELADA, E.EN_DM])
+        e = Evento.objects.get(partida_id=self.ids[0], tipo=Evento.Tipo.CANCELACION)
+        self.assertEqual((e.usuario, e.motivo, e.estado_anterior), (self.dm, "Ya existe en SAP", E.EN_DM))
+        # Solo desde EN_DM, y solo DM:
+        with self.assertRaises(flujo.AccionNoPermitida):
+            flujo.aplicar(self.val, "cancelar_dm", self.ids[2:], motivo="x")
+        flujo.aplicar(self.dm, "cancelar_dm", self.ids[2:], motivo="x")
+        self.solicitud.refresh_from_db()
+        self.assertEqual(self.solicitud.estado, Solicitud.Estado.TERMINADA)
+
+    def test_dm_no_cancela_lo_que_no_esta_en_dm(self):
+        with self.assertRaises(flujo.AccionNoPermitida):
+            flujo.aplicar(self.dm, "cancelar_dm", self.ids, motivo="x")  # siguen EN_VALIDACION
         self.assertEqual(self.estados(), [E.EN_VALIDACION] * 3)
 
     def test_cancelar_todas_termina_la_cabecera(self):
