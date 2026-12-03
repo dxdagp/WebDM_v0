@@ -156,7 +156,7 @@
     </table>
   </div>
   {% endwith %}
-  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar</b>: copia al portapapeles, archivo .txt o Excel, con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt o Alta_Ser.txt; este último lleva el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
+  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar</b>: copia al portapapeles, archivo .txt o Excel, con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt, Alta_Ser.txt o Alta_Mat.txt; las altas llevan el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
   {% if activa == "dm" and hay_amat %}<p class="text-secondary small mt-2">Puedes pegar una columna de códigos desde Excel en la primera celda de Código SAP: se llenan hacia abajo. Solo se terminan las partidas que tienen código.</p>{% endif %}
   <p class="text-secondary small mt-2">Haz clic en el número de partida para ver su ficha completa, corregirla o actuar solo sobre ella.</p>
 </form>
