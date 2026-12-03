@@ -13,14 +13,39 @@ Las altas de servicios (ASER_ZSA, fase 4e) también se exportan desde aquí (Alt
 SAP que DM escribió en su renglón), pero se terminan como las altas de materiales: con el código.
 """
 
+import io
+
 from django.db import transaction
+from openpyxl import Workbook
 
 from . import alcance, alta_servicio, ampliacion, cambio_status, modificacion
 from .models import Flujo, Partida
 
 E = Partida.Estado
 FLUJOS = (Flujo.AMPL_ZRA, Flujo.MOD_ZRA, Flujo.MOD_ZSA, Flujo.STAT_ZRA)  # se finalizan con "Finalizar seleccionadas"
-EXPORTAN = (*FLUJOS, Flujo.ASER_ZSA)  # tienen TXT
+EXPORTAN = (*FLUJOS, Flujo.ASER_ZSA, Flujo.AMAT_ZRA)  # se exportan (TXT, portapapeles o Excel)
+
+# AMAT_ZRA no tiene un TXT de SAP: se exportan las columnas que muestra la pantalla atender (Dave, 3-dic-2026).
+NOMBRE_TXT_AMAT = "Alta_Mat.txt"
+COLUMNAS_AMAT = ["Partida", "Tipo de Material", "Centro", "Descripción técnica", "UMB", "Grupo de artículos",
+                 "Grupo de compras", "Categoría de valoración", "CeBe", "Código SAP"]
+
+
+def texto_amat(partidas, codigos):
+    """Con cabecera y tabuladores, en el orden de la pantalla. El Código SAP es el que DM escribió en el
+    renglón (aunque aún no termine la partida) o el que ya tenía."""
+    def cod(x):
+        return x.codigo if x else ""
+    lineas = [COLUMNAS_AMAT]
+    for p in partidas:
+        a = p.alta
+        lineas.append([str(p.numero), cod(a.tipo_material), cod(p.centro), a.descripcion, cod(a.umb),
+                       cod(a.grupo_articulos), cod(a.grupo_compras), cod(a.categoria_valoracion),
+                       p.centro.centro_beneficio if p.centro else "",
+                       (codigos.get(str(p.pk)) or a.codigo_sap or "").strip()])
+    # Un tabulador o salto de línea dentro de un dato movería las columnas: se cambia por espacio.
+    limpio = lambda v: " ".join(str(v).replace("\t", " ").splitlines())  # noqa: E731
+    return "".join("\t".join(limpio(v) for v in linea) + "\r\n" for linea in lineas)
 
 
 def pendientes(usuario, flujos=EXPORTAN):
@@ -40,13 +65,14 @@ def seleccion(usuario, ids, flujos=EXPORTAN):
             "solicitud", "centro", "ampliacion__material", "ampliacion__centro_origen", "ampliacion__almacen_destino",
             "ampliacion__almacen_modelo", "ampliacion__planificador", "ampliacion__grupo_compras", "modificacion__material",
             "servicio__umb", "servicio__grupo_articulos", "servicio__tipo_servicio", "cambio_status__material",
+            "alta__tipo_material", "alta__umb", "alta__grupo_articulos", "alta__grupo_compras", "alta__categoria_valoracion",
         ).order_by("solicitud__folio", "numero")
     )
     if len(partidas) != len(ids):
         sobran = Partida.objects.filter(pk__in=ids - {p.pk for p in partidas}).select_related("solicitud")
         nombres = ", ".join(f"{x.solicitud.folio or 'borrador'}/{x.numero}" for x in sobran[:5])
         que = ("se exportan o finalizan ampliaciones, modificaciones y bloqueos / desbloqueos" if flujos == FLUJOS
-               else "se exportan ampliaciones, modificaciones, bloqueos / desbloqueos y altas de servicios")
+               else "se exportan ampliaciones, modificaciones, bloqueos / desbloqueos y altas")
         raise AccionNoPermitida(f"Solo {que} en Datos Maestros. Quita de la selección: {nombres}.")
     return partidas
 
@@ -62,6 +88,8 @@ def exportar(usuario, ids, codigos=None):
             "Exporta un tipo a la vez (" + ", ".join(sorted(flujos)) + "): cada uno lleva su propio TXT. Filtra por folio, por ejemplo MOD_ZRA."
         )
     tipo = flujos.pop()
+    if tipo == Flujo.AMAT_ZRA:
+        return NOMBRE_TXT_AMAT, texto_amat(partidas, codigos or {})
     if tipo == Flujo.ASER_ZSA:
         return alta_servicio.NOMBRE_TXT, alta_servicio.texto_txt(partidas, codigos or {})
     if tipo == Flujo.AMPL_ZRA:
@@ -69,6 +97,20 @@ def exportar(usuario, ids, codigos=None):
     if tipo == Flujo.STAT_ZRA:
         return cambio_status.NOMBRE_TXT, cambio_status.texto_txt(partidas)
     return modificacion.NOMBRE_TXT[tipo], modificacion.texto_txt(partidas, tipo)
+
+
+def libro_excel(texto, hoja="Exportar"):
+    """El mismo contenido del TXT, pero como Excel (.xlsx): cada tabulador es una columna y cada
+    renglón una fila. Todo se escribe como TEXTO, así Excel no le quita ceros a un código ("05100")
+    ni convierte un No. de parte en número o fecha. Devuelve los bytes del archivo."""
+    libro = Workbook(write_only=True)  # escribe renglón por renglón, sin cargar todo a memoria
+    h = libro.create_sheet(hoja[:31])  # Excel no acepta nombres de hoja de más de 31 letras
+    for linea in texto.split("\r\n"):
+        if linea:
+            h.append(linea.split("\t"))
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
 
 
 @transaction.atomic

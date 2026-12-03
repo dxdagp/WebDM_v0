@@ -141,6 +141,25 @@ class BandejaTests(TestCase):
         r = self.client.post(reverse("solicitudes:terminar_dm"), {f"codigo-{self.ids[0]}": "123456"})
         self.assertEqual(Partida.objects.get(pk=self.ids[0]).estado, E.TERMINADA)
 
+    def test_dm_exporta_amat(self):
+        """Dave, 3-dic-2026: AMAT también se exporta (portapapeles, .txt y Excel) con las columnas de la pantalla."""
+        Partida.objects.update(estado=E.EN_DM)
+        self.client.force_login(self.dm)
+        r = self.client.get(reverse("solicitudes:atender", args=[self.solicitud.pk]), {"tab": "dm"})
+        self.assertContains(r, "Exportar ▾")
+        datos = {"partidas": self.ids, f"codigo-{self.ids[0]}": "123456"}
+        r = self.client.post(reverse("solicitudes:exportar_dm"), datos)
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="Alta_Mat.txt"')
+        lineas = r.content.decode().split("\r\n")
+        self.assertTrue(lineas[0].startswith("Partida\tTipo de Material\tCentro\tDescripción técnica"))
+        self.assertEqual(len(lineas), 4)  # cabecera + 2 partidas + "" del último salto
+        self.assertTrue(lineas[1].endswith("\t123456"))
+        r = self.client.post(reverse("solicitudes:exportar_dm"), {**datos, "formato": "xlsx"})
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="Alta_Mat.xlsx"')
+        r = self.client.post(reverse("solicitudes:exportar_dm"), {**datos, "formato": "portapapeles"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Partida.objects.get(pk=self.ids[0]).estado, E.EN_DM)  # exportar no cambia nada
+
     def test_detalle_permisos(self):
         self.client.force_login(self.val_meix)
         self.assertEqual(self.client.get(reverse("solicitudes:detalle", args=[self.solicitud.pk])).status_code, 403)

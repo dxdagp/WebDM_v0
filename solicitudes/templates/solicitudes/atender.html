@@ -64,9 +64,18 @@
       {% if hay_amat %}<button formaction="{% url 'solicitudes:terminar_dm' %}" class="btn btn-primary btn-sm" data-codigos>Terminar altas con el código capturado</button>{% endif %}
       <button name="accion" value="devolver_a_validacion" class="btn btn-outline-secondary btn-sm" data-verbo="devolver a validación" data-motivo>Devolver a VAL_MAT</button>
       {% if hay_lote %}
-        {# Ampliaciones y modificaciones: un solo TXT con todo lo marcado. #}
+        {# Exportar lo marcado: TXT para SAP, portapapeles o Excel (pedido de Dave, 3-dic-2026). Los tres llevan #}
+        {# el mismo contenido. Un <details> abre y cierra el menú sin JavaScript, como en el catálogo. #}
         <span class="vr mx-1"></span>
-        <button formaction="{% url 'solicitudes:exportar_dm' %}" class="btn btn-outline-primary btn-sm" data-exportar>Exportar TXT</button>
+        <details class="wd-exportar">
+          <summary class="btn btn-outline-primary btn-sm">Exportar ▾</summary>
+          <div class="wd-exportar-menu">
+            <button type="button" data-portapapeles-form="{% url 'solicitudes:exportar_dm' %}">Copiar al portapapeles (tabuladores)</button>
+            <button formaction="{% url 'solicitudes:exportar_dm' %}" name="formato" value="txt" data-exportar>Archivo .txt (para SAP)</button>
+            <button formaction="{% url 'solicitudes:exportar_dm' %}" name="formato" value="xlsx" data-exportar>Excel (.xlsx)</button>
+          </div>
+        </details>
+        <span class="small" data-portapapeles-aviso></span>
         {% if hay_finalizar %}<button name="accion" value="excluir" class="btn btn-outline-danger btn-sm" data-verbo="excluir" data-motivo>Excluir</button>{% endif %}
         {% if hay_finalizar %}<button formaction="{% url 'solicitudes:finalizar_dm' %}" class="btn btn-outline-success btn-sm" data-verbo="finalizar">Finalizar seleccionadas</button>{% endif %}
       {% endif %}
@@ -147,7 +156,7 @@
     </table>
   </div>
   {% endwith %}
-  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar TXT</b>: un solo archivo con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt o Alta_Ser.txt; este último lleva el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
+  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar</b>: copia al portapapeles, archivo .txt o Excel, con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt, Alta_Ser.txt o Alta_Mat.txt; las altas llevan el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con su Código SAP.</p>{% endif %}
   {% if activa == "dm" and hay_amat %}<p class="text-secondary small mt-2">Puedes pegar una columna de códigos desde Excel en la primera celda de Código SAP: se llenan hacia abajo. Solo se terminan las partidas que tienen código.</p>{% endif %}
   <p class="text-secondary small mt-2">Haz clic en el número de partida para ver su ficha completa, corregirla o actuar solo sobre ella.</p>
 </form>
@@ -158,4 +167,4 @@
   {% include "solicitudes/_historia.html" %}
 </details>
 {% endblock %}
-{% block scripts %}<script src="{% static 'js/bandeja.js' %}"></script>{% endblock %}
+{% block scripts %}<script src="{% static 'js/bandeja.js' %}"></script><script src="{% static 'js/exportar.js' %}"></script>{% endblock %}

@@ -344,14 +344,33 @@ def _volver_a_bandeja(request):
 @login_required
 @require_POST
 def exportar_dm(request):
-    """DM: un solo TXT con TODAS las partidas marcadas en la bandeja (ampliaciones o modificaciones),
-    de uno o varios folios. Exportar no cambia estados: se puede repetir las veces que haga falta."""
+    """DM: exporta TODAS las partidas marcadas en la bandeja (ampliaciones, modificaciones, bloqueos o altas
+    de servicios), de uno o varios folios. Exportar no cambia estados: se puede repetir las veces que haga falta.
+
+    El botón elegido manda `formato` (pedido de Dave, 3-dic-2026):
+      - "txt" (o nada): el archivo TXT de siempre, para SAP.
+      - "portapapeles": el mismo texto con tabuladores, sin descarga; exportar.js lo copia y al pegarlo
+        en Excel cada dato cae en su celda.
+      - "xlsx": el mismo contenido como libro de Excel.
+    """
+    formato = request.POST.get("formato", "txt")
     try:
         codigos = {k.removeprefix("codigo-"): v for k, v in request.POST.items() if k.startswith("codigo-")}
         nombre, texto = lotes.exportar(request.user, request.POST.getlist("partidas"), codigos)
     except flujo.AccionNoPermitida as e:
+        if formato == "portapapeles":
+            # Lo pide JavaScript (fetch), no el navegador: el error va como texto para mostrarlo junto al botón.
+            return HttpResponse(str(e), status=400, content_type="text/plain; charset=utf-8")
         messages.error(request, str(e))
         return _volver_a_bandeja(request)
+    if formato == "portapapeles":
+        return HttpResponse(texto, content_type="text/plain; charset=utf-8")
+    if formato == "xlsx":
+        base = nombre.removesuffix(".txt")  # Alta_Ser.txt -> Alta_Ser.xlsx
+        respuesta = HttpResponse(lotes.libro_excel(texto, base),
+                                 content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        respuesta["Content-Disposition"] = f'attachment; filename="{base}.xlsx"'
+        return respuesta
     respuesta = HttpResponse(texto, content_type="text/plain; charset=utf-8")
     respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
     return respuesta
