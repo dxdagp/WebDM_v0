@@ -52,6 +52,21 @@ class BandejaTests(TestCase):
         for fuera in ["Ubicación de la refacción", "No. Parte Original", "En espera desde", "<th>Estado</th>"]:
             self.assertNotContains(r, fuera)
 
+    def test_dm_cancela_desde_atender(self):
+        # Pedido de Dave (3-dic-2026): botón Cancelar en la bandeja de DM, con el motivo de cada renglón.
+        Partida.objects.filter(solicitud=self.solicitud).update(estado=E.EN_DM)
+        self.client.force_login(self.dm)
+        r = self.client.get(reverse("solicitudes:atender", args=[self.solicitud.pk]), {"tab": "dm"})
+        self.assertContains(r, 'value="cancelar_dm"')
+        r = self.client.post(reverse("solicitudes:accion"), {
+            "accion": "cancelar_dm", "tab": "dm", "solicitud": self.solicitud.pk, "partidas": self.ids[:1],
+            f"motivo-{self.ids[0]}": "YA EXISTE EN SAP",
+        }, follow=True)
+        self.assertContains(r, "1 partida(s) cancelada(s).")
+        self.assertEqual(Partida.objects.get(pk=self.ids[0]).estado, E.CANCELADA)
+        self.assertEqual(Partida.objects.get(pk=self.ids[1]).estado, E.EN_DM)
+        self.assertEqual(Evento.objects.get(tipo=Evento.Tipo.CANCELACION).motivo, "YA EXISTE EN SAP")
+
     def test_lista_una_fila_por_solicitud(self):
         # Pedido de Dave (2-dic-2026): la bandeja agrupa; la fila dice cuántas partidas esperan.
         otra = crear_enviada(self.c, self.sol, n=3, folio="AMAT_ZRA-2026-000002")

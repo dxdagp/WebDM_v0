@@ -55,8 +55,10 @@ TRANSICIONES = {
     "cancelar_propia": Transicion(
         "SOL_MAT", E.DEVUELTA_SOL, E.CANCELADA, Evento.Tipo.CANCELACION, pide_motivo=True, solo_propias=True
     ),
-    # DM solo puede devolver a VAL_MAT (Revisión 3, sección 7) y no cancela AMAT.
+    # DM devuelve solo a VAL_MAT (Revisión 3, sección 7), nunca al solicitante.
     "devolver_a_validacion": Transicion("DM", E.EN_DM, E.EN_VALIDACION, Evento.Tipo.DEVOLUCION, pide_motivo=True),
+    # DM también cancela, con motivo, en todos los tipos (pedido de Dave, 3-dic-2026; antes no podía).
+    "cancelar_dm": Transicion("DM", E.EN_DM, E.CANCELADA, Evento.Tipo.CANCELACION, pide_motivo=True),
     # Solo AMPL_ZRA (sección 10.4): DM retira una partida con motivo, por ejemplo si SAP la rechazó.
     "excluir": Transicion("DM", E.EN_DM, E.EXCLUIDA, Evento.Tipo.EXCLUSION, pide_motivo=True),
 }
