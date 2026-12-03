@@ -25,7 +25,48 @@
   }
 
   function copiar(texto) {
-    return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(texto) : copiarViejo(texto);
+    if (navigator.clipboard && window.isSecureContext) {
+      // Si el navegador niega writeText, todavía probamos el método antiguo.
+      return navigator.clipboard.writeText(texto).catch(function () { return copiarViejo(texto); });
+    }
+    return copiarViejo(texto);
+  }
+
+  // Pide el texto al servidor y lo copia. `pedido` es la promesa del fetch que devuelve el texto.
+  //
+  // Por qué no basta con copiar cuando llega la respuesta: el navegador solo deja escribir en el
+  // portapapeles "justo después de un clic". Si el servidor tarda unos segundos, ese permiso ya
+  // venció y la copia falla en silencio. ClipboardItem resuelve eso: se pide el portapapeles EN el
+  // clic y se le entrega una promesa que el navegador espera hasta que llegue el texto.
+  function copiarDesde(pedido) {
+    if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write && window.isSecureContext) {
+      var item;
+      try {
+        item = new ClipboardItem({ "text/plain": pedido.then(function (t) { return new Blob([t], { type: "text/plain" }); }) });
+      } catch (e) { item = null; }
+      if (item) return navigator.clipboard.write([item]).catch(function () { return pedido.then(copiar); }).then(function () { return pedido; });
+    }
+    return pedido.then(function (t) { return copiar(t).then(function () { return t; }); });
+  }
+
+  // Último recurso: si el navegador no deja copiar, se muestra el texto ya seleccionado para Ctrl+C.
+  function copiaManual(texto, junto) {
+    var area = document.getElementById("wd-copia-manual") || document.createElement("textarea");
+    area.id = "wd-copia-manual";
+    area.className = "form-control form-control-sm mt-2";
+    area.rows = 4;
+    area.value = texto;
+    junto.insertAdjacentElement("afterend", area);
+    area.focus();
+    area.select();
+  }
+
+  // Lee la respuesta; si el servidor contesta con error, el motivo viene como texto.
+  function texto(r) {
+    return r.text().then(function (t) {
+      if (!r.ok) { var e = new Error(t || "Error " + r.status); e.servidor = true; throw e; }
+      return t;
+    });
   }
 
   // Muestra un aviso unos segundos en el propio botón y lo deja como estaba.
@@ -40,13 +81,16 @@
     var boton = delCatalogo, original = boton.textContent;
     boton.disabled = true;
     boton.textContent = "Copiando…";
-    fetch(boton.dataset.portapapeles, { credentials: "same-origin" })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.text(); })
-      .then(function (texto) {
-        var renglones = texto.split("\r\n").filter(Boolean).length - 1; // sin encabezados
-        return copiar(texto).then(function () { avisar(boton, original, "Copiado: " + renglones + " renglón(es)"); });
+    var pedido = fetch(boton.dataset.portapapeles, { credentials: "same-origin" }).then(texto);
+    copiarDesde(pedido)
+      .then(function (t) {
+        var renglones = t.split("\r\n").filter(Boolean).length - 1; // sin encabezados
+        avisar(boton, original, "Copiado: " + renglones + " renglón(es)");
       })
-      .catch(function () { avisar(boton, original, "No se pudo copiar"); });
+      .catch(function (e) {
+        avisar(boton, original, "No se pudo copiar");
+        if (!e.servidor) pedido.then(function (t) { copiaManual(t, boton.closest("details")); });
+      });
   });
 
   // --- Bandeja de Datos Maestros ----------------------------------------------------------
@@ -65,22 +109,20 @@
     datos.set("formato", "portapapeles");
     boton.disabled = true;
     boton.textContent = "Copiando…";
-    fetch(boton.dataset.portapapelesForm, { method: "POST", body: datos, credentials: "same-origin" })
-      .then(function (r) {
-        // Si algo no se puede exportar, el servidor responde 400 con el motivo en texto.
-        return r.text().then(function (texto) { if (!r.ok) throw new Error(texto); return texto; });
-      })
-      .then(function (texto) {
-        var renglones = texto.split("\r\n").filter(Boolean).length;
-        return copiar(texto).then(function () {
-          mostrar("Copiado: " + renglones + " renglón(es). Pégalo en Excel con Ctrl+V.", false);
-          avisar(boton, original, "Copiado");
-          boton.closest("details").open = false; // cierra el menú
-        });
+    // Si algo no se puede exportar, el servidor responde 400 con el motivo en texto.
+    var pedido = fetch(boton.dataset.portapapelesForm, { method: "POST", body: datos, credentials: "same-origin" }).then(texto);
+    copiarDesde(pedido)
+      .then(function (t) {
+        var renglones = t.split("\r\n").filter(Boolean).length;
+        mostrar("Copiado: " + renglones + " renglón(es). Pégalo en Excel con Ctrl+V.", false);
+        avisar(boton, original, "Copiado");
+        boton.closest("details").open = false; // cierra el menú
       })
       .catch(function (e) {
-        mostrar(e.message || "No se pudo copiar", true);
         avisar(boton, original, "No se pudo copiar");
+        if (e.servidor) { mostrar(e.message, true); return; }
+        mostrar("El navegador no dejó copiar: el texto quedó seleccionado abajo, presiona Ctrl+C.", true);
+        pedido.then(function (t) { copiaManual(t, boton.closest(".wd-acciones")); });
       });
   });
 })();

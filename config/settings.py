@@ -178,6 +178,11 @@ STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 # En producción, `collectstatic` copia todo aquí y Nginx lo sirve directamente.
 STATIC_ROOT = BASE_DIR / "staticfiles"
+# Las ligas a estáticos llevan ?v=<fecha del archivo> para que el navegador no use un JS viejo (core/estaticos.py).
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "core.estaticos.EstaticosConVersion"},
+}
 
 # Media = archivos que suben los usuarios (adjuntos de solicitudes).
 MEDIA_URL = "media/"
