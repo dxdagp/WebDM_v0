@@ -13,7 +13,10 @@ Las altas de servicios (ASER_ZSA, fase 4e) también se exportan desde aquí (Alt
 SAP que DM escribió en su renglón), pero se terminan como las altas de materiales: con el código.
 """
 
+import io
+
 from django.db import transaction
+from openpyxl import Workbook
 
 from . import alcance, alta_servicio, ampliacion, cambio_status, modificacion
 from .models import Flujo, Partida
@@ -69,6 +72,20 @@ def exportar(usuario, ids, codigos=None):
     if tipo == Flujo.STAT_ZRA:
         return cambio_status.NOMBRE_TXT, cambio_status.texto_txt(partidas)
     return modificacion.NOMBRE_TXT[tipo], modificacion.texto_txt(partidas, tipo)
+
+
+def libro_excel(texto, hoja="Exportar"):
+    """El mismo contenido del TXT, pero como Excel (.xlsx): cada tabulador es una columna y cada
+    renglón una fila. Todo se escribe como TEXTO, así Excel no le quita ceros a un código ("05100")
+    ni convierte un No. de parte en número o fecha. Devuelve los bytes del archivo."""
+    libro = Workbook(write_only=True)  # escribe renglón por renglón, sin cargar todo a memoria
+    h = libro.create_sheet(hoja[:31])  # Excel no acepta nombres de hoja de más de 31 letras
+    for linea in texto.split("\r\n"):
+        if linea:
+            h.append(linea.split("\t"))
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
 
 
 @transaction.atomic

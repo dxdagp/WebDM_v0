@@ -1,7 +1,10 @@
 """Fase 4e: ASER_ZSA, alta de servicios (decisiones de Dave, 28-nov-2026)."""
 
+import io
+
 from django.test import TestCase
 from django.urls import reverse
+from openpyxl import load_workbook
 
 from catalogo_sap.models import MaterialSAP
 from catalogos.models import TipoServicio, UMB
@@ -115,7 +118,9 @@ class FlujoTests(Base):
         self.client.force_login(self.dm)
         r = self.client.get(reverse("solicitudes:atender", args=[s.pk]), {"tab": "dm"})
         self.assertContains(r, f'name="codigo-{p10.pk}"')
-        self.assertContains(r, "Exportar TXT")
+        self.assertContains(r, "Exportar ▾")
+        self.assertContains(r, 'name="formato" value="xlsx"')
+        self.assertContains(r, "data-portapapeles-form")
         # TXT con el código que DM escribió en el renglón (aún sin terminar).
         r = self.client.post(reverse("solicitudes:exportar_dm"), {"partidas": [p10.pk, p20.pk], f"codigo-{p10.pk}": "900002"})
         self.assertEqual(r["Content-Disposition"], 'attachment; filename="Alta_Ser.txt"')
@@ -124,6 +129,21 @@ class FlujoTests(Base):
             "900002\tMO\tALINEACION Y BALANCEO\tSER\tGA1",
             "\tMO\tLAVADO DE MOTOR\tSER\tGA1",
         ])
+        # Portapapeles: el mismo texto, sin descarga.
+        datos = {"partidas": [p10.pk, p20.pk], f"codigo-{p10.pk}": "900002"}
+        r = self.client.post(reverse("solicitudes:exportar_dm"), {**datos, "formato": "portapapeles"})
+        self.assertNotIn("Content-Disposition", r)
+        self.assertTrue(r.content.decode().startswith("Código SAP\tTipo de servicio"))
+        # Excel: las mismas filas, todo como texto.
+        r = self.client.post(reverse("solicitudes:exportar_dm"), {**datos, "formato": "xlsx"})
+        self.assertEqual(r["Content-Disposition"], 'attachment; filename="Alta_Ser.xlsx"')
+        hoja = load_workbook(io.BytesIO(r.content)).active
+        self.assertEqual([c.value for c in hoja[2]], ["900002", "MO", "ALINEACION Y BALANCEO", "SER", "GA1"])
+        self.assertEqual(hoja.max_row, 3)
+        # Sin partidas marcadas, el portapapeles recibe el motivo como texto (400), no una página.
+        r = self.client.post(reverse("solicitudes:exportar_dm"), {"formato": "portapapeles"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Selecciona al menos una partida", r.content.decode())
         p10.refresh_from_db()
         self.assertEqual(p10.estado, E.EN_DM)  # exportar no cambia nada
 
