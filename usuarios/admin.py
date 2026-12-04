@@ -181,6 +181,28 @@ class GrupoAdmin(GroupAdmin):
     def has_delete_permission(self, request, obj=None):
         return False
 
+    def get_fields(self, request, obj=None):
+        # Un rol fijo no usa permisos de Django (su lógica está programada), así que la casilla
+        # "Permisos" saldría vacía. En su lugar se listan las pantallas del menú que ve el rol.
+        if obj is not None and obj.name in ROLES_FIJOS:
+            return ("name", "pantallas_del_rol")
+        return super().get_fields(request, obj)
+
+    def get_readonly_fields(self, request, obj=None):
+        if obj is not None and obj.name in ROLES_FIJOS:
+            return ("name", "pantallas_del_rol")
+        return super().get_readonly_fields(request, obj)
+
+    @admin.display(description="pantallas del menú")
+    def pantallas_del_rol(self, obj):
+        from django.utils.html import format_html_join
+
+        from core.menu import OPCIONES
+        opciones = [(f"{grupo} › {etiqueta}",) for grupo, etiqueta, _ruta, roles in OPCIONES if obj.name in roles]
+        if not opciones:
+            return "Ninguna"
+        return format_html_join("", "<div>{}</div>", opciones)
+
     @admin.display(description="tipo")
     def tipo(self, obj):
         return "Rol fijo" if obj.name in ROLES_FIJOS else "Grupo de consulta"

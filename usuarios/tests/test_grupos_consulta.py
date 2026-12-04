@@ -49,3 +49,10 @@ class GruposConsultaTests(TestCase):
         r = self.client.post(reverse("admin:auth_group_delete", args=[g.pk]), {"post": "yes"})
         self.assertEqual(r.status_code, 403)
         self.assertTrue(Group.objects.filter(pk=g.pk).exists())
+
+    def test_rol_fijo_muestra_sus_pantallas_del_menu(self):
+        dm = Group.objects.get(name="DM")
+        r = self.client.get(reverse("admin:auth_group_change", args=[dm.pk]))
+        self.assertContains(r, "Pendientes de mi atención")
+        self.assertContains(r, "Importar catálogo SAP")
+        self.assertNotContains(r, "Crear materiales")
