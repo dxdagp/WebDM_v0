@@ -36,7 +36,7 @@ class BitacoraTests(TestCase):
     def test_sesion_vencida_se_cierra_como_timeout_al_volver(self):
         self.entrar()
         anterior = BitacoraSesion.objects.get()
-        # Simulamos que pasaron más de 30 minutos: la sesión de Django venció.
+        # Simulamos que pasaron más de 2 horas: la sesión de Django venció.
         Session.objects.update(expire_date=timezone.now() - timedelta(minutes=1))
         # No hay logout: el usuario solo dejó de usar WebDM y su navegador olvidó la cookie.
         self.client.cookies.clear()
