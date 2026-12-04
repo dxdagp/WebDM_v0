@@ -41,7 +41,8 @@ class UsuarioAdmin(UserAdmin):
         form = super().get_form(request, obj, **kwargs)
         textos = {
             "groups": "Roles de WebDM. SOL_MAT crea solicitudes; VAL_MAT además valida; DM asigna Código SAP; "
-                      "ADMIN entra a este panel.",
+                      "ADMIN entra a este panel; CONSULTA solo ve los catálogos. Los grupos de consulta que "
+                      "crees en Grupos dan las pantallas que marques ahí.",
             "is_active": "Desmárcalo para impedir que entre, en lugar de borrar al usuario: así se conserva su historia.",
             "is_superuser": "Puede todo en este panel sin importar su rol. Úsalo solo para el responsable del sistema.",
         }
@@ -123,3 +124,69 @@ class IntentoLoginAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+
+# --- Grupos de consulta creados por ADMIN (Dave, 4-dic-2026) ---
+#
+# Los roles fijos (SOL_MAT, VAL_MAT, DM, ADMIN, CONSULTA) los crean las migraciones y su lógica está
+# programada: en el panel se ven pero no se editan. ADMIN sí puede crear grupos NUEVOS y marcarles
+# solo los permisos de pantalla de PERMISOS_PANTALLA. Ningún grupo se elimina (se le quitan las
+# casillas o se quita a sus usuarios).
+
+from django import forms  # noqa: E402
+from django.contrib.auth.admin import GroupAdmin  # noqa: E402
+from django.contrib.auth.models import Group, Permission  # noqa: E402
+
+ROLES_FIJOS = {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}
+PERMISOS_PANTALLA = ["ver_catalogo_materiales", "ver_catalogo_servicios"]  # catalogo_sap/models.py
+
+admin.site.unregister(Group)
+
+
+class GrupoForm(forms.ModelForm):
+    class Meta:
+        model = Group
+        fields = ("name", "permissions")
+
+    def clean_name(self):
+        # Nadie crea ni renombra un grupo con el nombre de un rol fijo (le daría su lógica programada).
+        nombre = self.cleaned_data["name"].strip()
+        if nombre.upper() in ROLES_FIJOS:
+            raise forms.ValidationError("Ese nombre es de un rol fijo de WebDM.")
+        return nombre
+
+
+@admin.register(Group)
+class GrupoAdmin(GroupAdmin):
+    form = GrupoForm
+    list_display = ("name", "tipo", "pantallas")
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name == "permissions":
+            # SQL: SELECT ... FROM auth_permission JOIN django_content_type ...
+            #      WHERE app_label = 'catalogo_sap' AND codename IN ('ver_catalogo_materiales', ...)
+            kwargs["queryset"] = Permission.objects.filter(
+                content_type__app_label="catalogo_sap", codename__in=PERMISOS_PANTALLA)
+        field = super().formfield_for_manytomany(db_field, request, **kwargs)
+        if db_field.name == "permissions":
+            field.label = "Pantallas que puede ver"
+            field.help_text = "Marca las pantallas de consulta que verán los usuarios de este grupo."
+        return field
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.name in ROLES_FIJOS:
+            return False  # se abre en solo lectura
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.display(description="tipo")
+    def tipo(self, obj):
+        return "Rol fijo" if obj.name in ROLES_FIJOS else "Grupo de consulta"
+
+    @admin.display(description="pantallas")
+    def pantallas(self, obj):
+        if obj.name in ROLES_FIJOS:
+            return "(programadas)"
+        return ", ".join(p.name for p in obj.permissions.filter(codename__in=PERMISOS_PANTALLA)) or "Ninguna"

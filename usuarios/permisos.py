@@ -22,7 +22,8 @@ PERMISOS_ADMIN = [
     ("usuarios", "usuario", ["add", "change", "view"]),
     ("usuarios", "bitacorasesion", ["view"]),
     ("usuarios", "intentologin", ["view"]),
-    ("auth", "group", ["view"]),  # los roles son fijos: se asignan, no se inventan
+    # Los 5 roles fijos no se editan; ADMIN sí crea grupos de consulta (Dave, 4-dic-2026, usuarios/admin.py).
+    ("auth", "group", ["add", "change", "view"]),
     *[("catalogos", m, ["add", "change", "view"]) for m in (
         "centro", "almacen", "grupocompras", "planificador", "umb",
         "grupoarticulos", "tipomaterial", "tiposervicio", "categoriavaloracion",

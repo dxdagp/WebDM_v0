@@ -61,6 +61,12 @@ class MaterialSAP(models.Model):
         verbose_name = "material SAP"
         verbose_name_plural = "catálogo SAP"
         ordering = ["codigo"]
+        # Permisos de PANTALLA (Dave, 4-dic-2026): ADMIN los marca en un grupo creado en el panel
+        # (Administración > Grupos) para dar acceso de consulta sin programar. Ver core/menu.py.
+        permissions = [
+            ("ver_catalogo_materiales", "Ver catálogo de materiales"),
+            ("ver_catalogo_servicios", "Ver catálogo de servicios"),
+        ]
         constraints = [
             # `codigo ~ '^\d{6}$'` en SQL: el operador ~ de PostgreSQL compara con una expresión regular.
             models.CheckConstraint(condition=Q(codigo__regex=r"^\d{6}$"), name="materialsap_codigo_6_digitos"),
