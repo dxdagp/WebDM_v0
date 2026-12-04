@@ -35,6 +35,14 @@ OPCIONES = [
 ]
 
 
+# Permisos de pantalla (Dave, 4-dic-2026): además de los roles fijos, una opción se muestra a quien
+# tenga este permiso de Django, por ejemplo por un grupo que ADMIN creó en el panel (usuarios/admin.py).
+PERMISO_OPCION = {
+    "catalogo_sap:consulta": "catalogo_sap.ver_catalogo_materiales",
+    "catalogo_sap:servicios": "catalogo_sap.ver_catalogo_servicios",
+}
+
+
 def menu(request):
     if not request.user.is_authenticated:
         return {}
@@ -44,7 +52,11 @@ def menu(request):
 
     grupos = {}  # dict conserva el orden de inserción: los grupos salen en el orden de OPCIONES
     for grupo, etiqueta, ruta, visibles_para in OPCIONES:
-        if not roles & visibles_para:  # & = intersección de conjuntos: ¿comparte algún rol?
+        # & = intersección de conjuntos: ¿comparte algún rol? Si no, ¿tiene el permiso de la pantalla?
+        # has_perm consulta auth_user_groups + auth_group_permissions + auth_permission (una vez por
+        # petición: Django guarda los permisos del usuario en caché).
+        permiso = PERMISO_OPCION.get(ruta) if isinstance(ruta, str) else None
+        if not roles & visibles_para and not (permiso and request.user.has_perm(permiso)):
             continue
         # Una ruta con argumento se escribe como tupla: ("solicitudes:nueva_mod", "materiales").
         url = (reverse(ruta[0], args=ruta[1:]) if isinstance(ruta, tuple) else reverse(ruta)) if ruta else None
