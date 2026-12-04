@@ -23,10 +23,16 @@ def alta_webdm(material, usuario, partida):
         **_de_partida(partida))
 
 
-def ampliacion_webdm(material, usuario, partida):
-    """DM finalizó una AMPL_ZRA: el material ya existe en el Centro nuevo."""
+def _heredado(status):
+    """Si el Centro nuevo nació bloqueado (heredó el ZB del Centro modelo), el renglón de la ampliación lo dice."""
+    return {"campo": "Status heredado", "despues": status} if status else {}
+
+
+def ampliacion_webdm(material, usuario, partida, status=""):
+    """DM finalizó una AMPL_ZRA: el material ya existe en el Centro nuevo (status = el que heredó)."""
     return HistorialMaterial.objects.create(
-        material=material, tipo=H.AMPLIACION, usuario=usuario, centro=partida.centro.codigo, **_de_partida(partida))
+        material=material, tipo=H.AMPLIACION, usuario=usuario, centro=partida.centro.codigo, **_de_partida(partida),
+        **_heredado(status))
 
 
 def modificacion_webdm(material, usuario, partida, campo, antes, despues):

@@ -474,15 +474,17 @@ def finalizar_partidas(usuario, partidas):
         if material is None:
             raise AccionNoPermitida(f"Partida {p.numero}: el material {a.codigo_sap} ya no está en el catálogo. Exclúyela.")
         modelo = MaterialCentro.objects.filter(material=material, centro=a.centro_origen).first()
-        _, nuevo = MaterialCentro.objects.get_or_create(material=material, centro=p.centro, defaults={
+        mc, nuevo = MaterialCentro.objects.get_or_create(material=material, centro=p.centro, defaults={
             "grupo_compras": a.grupo_compras.codigo if a.grupo_compras else "",
             # La categoría de valoración no se captura en AMPL: se copia del Centro modelo.
             "categoria_valoracion": modelo.categoria_valoracion if modelo else "",
             "almacen": a.almacen_destino.codigo if a.almacen_destino else "",
             "cebe": p.centro.centro_beneficio,
+            # El Centro nuevo nace con el Status del Centro modelo: ZB si está bloqueado ahí (Dave, 4-dic-2026).
+            "status": modelo.status if modelo else "",
         })
         if nuevo:  # si ya existía (p. ej. llegó por una importación), no es una ampliación de este folio
-            historial.ampliacion_webdm(material, usuario, p)
+            historial.ampliacion_webdm(material, usuario, p, status=mc.status)
         anterior = p.estado
         p.estado = E.TERMINADA
         p.save(update_fields=["estado", "actualizada"])
