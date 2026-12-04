@@ -25,8 +25,9 @@ OPCIONES = [
     ("Servicios", "Crear servicios", "solicitudes:nueva_aser", {"SOL_MAT", "VAL_MAT"}),
     ("Servicios", "Modificar servicios", ("solicitudes:nueva_mod", "servicios"), {"SOL_MAT", "VAL_MAT"}),
     ("Servicios", "Modificación masiva", "catalogo_sap:masiva_servicios", {"DM", "ADMIN"}),
-    ("Consulta", "Catálogo de materiales", "catalogo_sap:consulta", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN"}),
-    ("Consulta", "Catálogo de servicios", "catalogo_sap:servicios", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN"}),
+    # CONSULTA (Dave, 4-dic-2026): rol que solo ve estos dos catálogos (usuarios/migrations/0007).
+    ("Consulta", "Catálogo de materiales", "catalogo_sap:consulta", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}),
+    ("Consulta", "Catálogo de servicios", "catalogo_sap:servicios", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}),
     ("Administración", "Usuarios, roles y catálogos", "admin:index", {"ADMIN"}),
     ("Administración", "Importar catálogo SAP", "catalogo_sap:importar", {"ADMIN", "DM"}),
     # Información general de los respaldos nocturnos (fase 5, Dave 30-nov-2026).
