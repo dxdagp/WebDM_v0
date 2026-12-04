@@ -14,17 +14,25 @@ from . import historial as historial_material
 from .importar import COLUMNAS, ArchivoInvalido, importar
 from .models import Importacion, MaterialCentro, MaterialSAP
 
-ROLES_IMPORTAR = {"ADMIN", "DM"}
+from usuarios.permisos import roles_de
 
 
 def puede_importar(usuario):
-    return usuario.is_superuser or usuario.groups.filter(name__in=ROLES_IMPORTAR).exists()
+    """Casilla "Importar catálogo y modificación masiva" (usuarios/permisos.py)."""
+    return "IMPORTAR" in roles_de(usuario)
 
 
 CATALOGOS = {
-    "materiales": {"titulo": "Catálogo de materiales", "servicio": False},
-    "servicios": {"titulo": "Catálogo de servicios", "servicio": True},
+    "materiales": {"titulo": "Catálogo de materiales", "servicio": False, "capacidad": "CAT_MAT"},
+    "servicios": {"titulo": "Catálogo de servicios", "servicio": True, "capacidad": "CAT_SER"},
 }
+
+
+def exigir_catalogo(usuario, es_servicio):
+    """Casilla "Ver catálogo de materiales" / "Ver catálogo de servicios" (Dave, 4-dic-2026)."""
+    capacidad = "CAT_SER" if es_servicio else "CAT_MAT"
+    if capacidad not in roles_de(usuario):
+        raise PermissionDenied("Tu rol no tiene acceso a este catálogo.")
 
 
 # Filtros de la consulta de materiales, uno por columna (pedido de Dave: todos menos Almacén, UMB,
@@ -124,6 +132,7 @@ def consulta(request, catalogo="materiales"):
     tabla con la columna es_servicio; el código es único dentro de cada catálogo, no entre los dos.
     """
     datos_catalogo = CATALOGOS[catalogo]
+    exigir_catalogo(request.user, datos_catalogo["servicio"])
     renglones, columnas, hay_filtros = _filtrar(request, datos_catalogo["servicio"])
     # Pedido de Dave: al entrar no se carga nada. Primero se filtra; con los filtros vacíos, todo.
     # El formulario de filtros siempre manda "buscar=1". Un enlace con algún filtro o exportar también cuenta.
@@ -147,6 +156,7 @@ def consulta(request, catalogo="materiales"):
 def material(request, pk):
     """Todos los datos de un material: generales, por Centro, y las imágenes de su alta en WebDM."""
     m = get_object_or_404(MaterialSAP.objects.select_related("creado_por", "importacion", "partida_origen__solicitud"), pk=pk)
+    exigir_catalogo(request.user, m.es_servicio)
     imagenes = m.partida_origen.imagenes.order_by("orden") if m.partida_origen else []
     return render(request, "catalogo_sap/material.html", {
         "m": m, "centros": m.centros.select_related("centro").order_by("centro__codigo"), "imagenes": imagenes,
@@ -155,7 +165,7 @@ def material(request, pk):
 
 
 def es_admin(usuario):
-    return usuario.is_superuser or usuario.groups.filter(name="ADMIN").exists()
+    return "ADMIN" in roles_de(usuario)
 
 
 @login_required
@@ -195,6 +205,7 @@ def historial(request, pk):
         WHERE h.material_id = %s ORDER BY h.fecha, h.id
     """
     m = get_object_or_404(MaterialSAP, pk=pk)
+    exigir_catalogo(request.user, m.es_servicio)
     movimientos = m.historial.select_related("solicitante", "usuario").order_by("fecha", "id")
     return render(request, "catalogo_sap/historial.html", {"m": m, "movimientos": movimientos})
 

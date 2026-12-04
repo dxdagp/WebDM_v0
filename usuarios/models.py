@@ -7,8 +7,8 @@ class Usuario(AbstractUser):
     """Usuario de WebDM.
 
     Hereda todo lo de un usuario normal de Django (username, contraseña con
-    hash, nombre, correo, grupos, permisos). Los ROLES son grupos de Django
-    (SOL_MAT, VAL_MAT, DM, ADMIN): dicen QUÉ puede hacer. Los CENTROS
+    hash, nombre, correo, grupos, permisos). Los ROLES son grupos de Django con
+    casillas de permisos (usuarios/permisos.py): dicen QUÉ puede hacer. Los CENTROS
     autorizados dicen DÓNDE, y aplican a todos sus roles (Revisión 3, sección 4).
     """
 
@@ -29,6 +29,15 @@ class Usuario(AbstractUser):
     class Meta:
         verbose_name = "usuario"
         verbose_name_plural = "usuarios"
+        # Casillas de los grupos (Dave, 4-dic-2026). Ver usuarios/permisos.py, CAPACIDADES.
+        permissions = [
+            ("solicitar_materiales", "Solicitar materiales"),
+            ("solicitar_servicios", "Solicitar servicios"),
+            ("validar", "Validar solicitudes"),
+            ("terminar", "Terminar partidas (Datos Maestros)"),
+            ("importar_catalogo", "Importar catálogo y modificación masiva"),
+            ("administrar", "Administrar WebDM (panel, respaldos, petición de borrado)"),
+        ]
 
     def __str__(self):
         return self.get_full_name() or self.username
@@ -41,8 +50,11 @@ class Usuario(AbstractUser):
         self.password_cambiada = timezone.now()
 
     def tiene_rol(self, rol):
-        """True si el usuario pertenece al grupo `rol` (por ejemplo 'VAL_MAT')."""
-        return self.groups.filter(name=rol).exists()
+        """True si el usuario tiene la capacidad `rol` (por ejemplo 'VAL_MAT'), según las casillas
+        de sus grupos. Ver usuarios/permisos.py."""
+        from .permisos import roles_de
+
+        return rol in roles_de(self)
 
 
 class BitacoraSesion(models.Model):

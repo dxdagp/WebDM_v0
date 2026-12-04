@@ -70,8 +70,8 @@ def _filas_iniciales(solicitud):
 @login_required
 def capturar_amat(request, pk=None):
     """Nueva solicitud AMAT_ZRA (sin pk) o edición de un borrador propio (con pk)."""
-    if not servicios.puede_capturar(request.user):
-        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    if not servicios.puede_capturar(request.user, "SOL_MAT"):
+        raise PermissionDenied("Necesitas la casilla Solicitar materiales.")
 
     solicitud = None
     if pk:
@@ -205,14 +205,19 @@ def pendientes(request):
     if not pestanas:
         raise PermissionDenied("Tu rol no tiene bandeja de pendientes.")
     claves = [c for c, _ in pestanas]
-    activa = request.GET.get("tab") if request.GET.get("tab") in claves else claves[0]
+    conteos = {c: bandejas.contar_solicitudes(bandejas.partidas_de(request.user, c)) for c in claves}
+    # Sin ?tab= se abre la primera pestaña que tenga pendientes (un validador también es solicitante
+    # y no debe caer en "Por corregir" vacía).
+    activa = request.GET.get("tab")
+    if activa not in claves:
+        activa = next((c for c in claves if conteos[c]), claves[0])
     filtros = {k: request.GET.get(k, "").strip() for k in ("folio", "centro", "texto")}
 
     # Los filtros se aplican a las partidas y LUEGO se agrupa: una solicitud sale si al menos
     # una de sus partidas pendientes cumple el filtro.
     partidas = _filtrar(bandejas.partidas_de(request.user, activa), filtros)
     return render(request, "solicitudes/pendientes.html", {
-        "pestanas": [(c, t, bandejas.contar_solicitudes(bandejas.partidas_de(request.user, c))) for c, t in pestanas],
+        "pestanas": [(c, t, conteos[c]) for c, t in pestanas],
         "activa": activa,
         "solicitudes": bandejas.por_solicitud(partidas),
         "filtros": filtros,
@@ -803,8 +808,8 @@ def material_ampl(request):
 @login_required
 def capturar_ampl(request, pk=None):
     """Nueva solicitud AMPL_ZRA o edición de un borrador propio."""
-    if not servicios.puede_capturar(request.user):
-        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    if not servicios.puede_capturar(request.user, "SOL_MAT"):
+        raise PermissionDenied("Necesitas la casilla Solicitar materiales.")
     solicitud = None
     if pk:
         solicitud = get_object_or_404(Solicitud, pk=pk, flujo=Flujo.AMPL_ZRA, solicitante=request.user)
@@ -902,8 +907,8 @@ def material_mod(request):
 def capturar_mod(request, tipo, pk=None):
     """Nueva solicitud MOD_ZRA / MOD_ZSA o edición de un borrador propio."""
     flujo_mod = _flujo_mod(tipo)
-    if not servicios.puede_capturar(request.user):
-        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    if not servicios.puede_capturar(request.user, "SOL_SER" if flujo_mod == Flujo.MOD_ZSA else "SOL_MAT"):
+        raise PermissionDenied("Necesitas la casilla Solicitar materiales o Solicitar servicios, según el tipo.")
     solicitud = None
     if pk:
         solicitud = get_object_or_404(Solicitud, pk=pk, flujo=flujo_mod, solicitante=request.user)
@@ -1001,8 +1006,8 @@ def _corregir_mod(request, solicitud, editables):
 @login_required
 def capturar_aser(request, pk=None):
     """Nueva solicitud ASER_ZSA o edición de un borrador propio."""
-    if not servicios.puede_capturar(request.user):
-        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    if not servicios.puede_capturar(request.user, "SOL_SER"):
+        raise PermissionDenied("Necesitas la casilla Solicitar servicios.")
     solicitud = None
     if pk:
         solicitud = get_object_or_404(Solicitud, pk=pk, flujo=Flujo.ASER_ZSA, solicitante=request.user)
@@ -1188,8 +1193,8 @@ def _contexto_stat(solicitud, formset, centros, **extra):
 @login_required
 def capturar_stat(request, pk=None):
     """Nueva solicitud STAT_ZRA o edición de un borrador propio. Mismo manejo que AMPL_ZRA."""
-    if not servicios.puede_capturar(request.user):
-        raise PermissionDenied("Necesitas el rol SOL_MAT o VAL_MAT.")
+    if not servicios.puede_capturar(request.user, "SOL_MAT"):
+        raise PermissionDenied("Necesitas la casilla Solicitar materiales.")
     solicitud = None
     if pk:
         solicitud = get_object_or_404(Solicitud, pk=pk, flujo=Flujo.STAT_ZRA, solicitante=request.user)

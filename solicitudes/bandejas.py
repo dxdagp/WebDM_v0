@@ -18,7 +18,7 @@ E = Partida.Estado
 
 # (clave en la URL, rol, título de la pestaña)
 PESTANAS = [
-    ("sol", "SOL_MAT", "Por corregir"),
+    ("sol", "SOL", "Por corregir"),
     ("val", "VAL_MAT", "Por validar"),
     ("dm", "DM", "Datos Maestros"),
 ]

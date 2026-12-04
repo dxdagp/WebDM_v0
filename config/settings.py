@@ -136,6 +136,11 @@ DATABASES = {
 # Usamos un modelo de usuario propio desde el primer día. Cambiarlo después de
 # la primera migración es muy difícil; definirlo ahora cuesta casi nada.
 AUTH_USER_MODEL = "usuarios.Usuario"
+# Quien tiene la casilla "Administrar WebDM" recibe los permisos del panel (usuarios/permisos.py).
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+    "usuarios.permisos.PermisosPanelBackend",
+]
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

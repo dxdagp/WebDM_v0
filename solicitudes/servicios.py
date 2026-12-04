@@ -38,8 +38,11 @@ def almacen_predeterminado(centro, memo=None):
     return almacen
 
 
-def puede_capturar(usuario):
-    return usuario.groups.filter(name__in=["SOL_MAT", "VAL_MAT"]).exists()
+def puede_capturar(usuario, capacidad="SOL_MAT"):
+    """SOL_MAT = casilla "Solicitar materiales"; SOL_SER = "Solicitar servicios" (usuarios/permisos.py)."""
+    from .flujo import roles_de
+
+    return capacidad in roles_de(usuario)
 
 
 def _reemplazar_partidas(solicitud, formset):
@@ -149,7 +152,8 @@ def enviar(usuario, formset, solicitud=None):
     solicitud = guardar_borrador(usuario, formset, solicitud)
 
     # Si quien envía es VAL_MAT, sus partidas pasan directo a DM (Revisión 3, sección 4).
-    directo_a_dm = usuario.groups.filter(name="VAL_MAT").exists()
+    from .flujo import roles_de  # quien tiene la casilla "Validar" manda directo a DM
+    directo_a_dm = "VAL_MAT" in roles_de(usuario)
     estado_nuevo = Partida.Estado.EN_DM if directo_a_dm else Partida.Estado.EN_VALIDACION
 
     solicitud.folio = siguiente_folio(Flujo.AMAT_ZRA)
@@ -176,9 +180,11 @@ def partidas_editables(usuario, solicitud):
     - Su solicitante, las DEVUELTA_SOL.
     - VAL_MAT, las EN_VALIDACION de sus Centros autorizados.
     """
-    roles = set(usuario.groups.values_list("name", flat=True))
+    from .flujo import roles_de
+
+    roles = roles_de(usuario)
     editables = Partida.objects.none()
-    if solicitud.solicitante_id == usuario.pk and roles & {"SOL_MAT", "VAL_MAT"}:
+    if solicitud.solicitante_id == usuario.pk and roles & {"SOL", "VAL_MAT"}:
         editables = editables | solicitud.partidas.filter(estado=Partida.Estado.DEVUELTA_SOL)
     if "VAL_MAT" in roles:
         editables = editables | solicitud.partidas.filter(

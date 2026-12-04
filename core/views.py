@@ -7,7 +7,9 @@ from .models import RegistroRespaldo
 
 
 def es_admin(usuario):
-    return usuario.is_superuser or usuario.groups.filter(name="ADMIN").exists()
+    from usuarios.permisos import roles_de
+
+    return "ADMIN" in roles_de(usuario)
 
 
 @login_required  # si no hay sesión, redirige a LOGIN_URL

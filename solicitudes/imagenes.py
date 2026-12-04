@@ -31,7 +31,7 @@ def puede_editar(usuario, partida):
         return False
     roles = roles_de(usuario)
     if partida.estado in (E.BORRADOR, E.DEVUELTA_SOL):
-        return partida.solicitud.solicitante_id == usuario.pk and bool(roles & {"SOL_MAT", "VAL_MAT"})
+        return partida.solicitud.solicitante_id == usuario.pk and bool(roles & {"SOL", "VAL_MAT"})
     if partida.estado == E.EN_VALIDACION:
         return "VAL_MAT" in roles and usuario.centros.filter(pk=partida.centro_id).exists()
     return False  # EN_DM, TERMINADA, CANCELADA: bloqueadas

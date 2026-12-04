@@ -40,9 +40,8 @@ class UsuarioAdmin(UserAdmin):
     def get_form(self, request, obj=None, **kwargs):
         form = super().get_form(request, obj, **kwargs)
         textos = {
-            "groups": "Roles de WebDM. SOL_MAT crea solicitudes; VAL_MAT además valida; DM asigna Código SAP; "
-                      "ADMIN entra a este panel; CONSULTA solo ve los catálogos. Los grupos de consulta que "
-                      "crees en Grupos dan las pantallas que marques ahí.",
+            "groups": "Roles de WebDM. Lo que puede hacer cada uno se marca en Administración > Grupos; "
+                      "si tiene varios, suma lo de todos. Los Centros (abajo) dicen DÓNDE.",
             "is_active": "Desmárcalo para impedir que entre, en lugar de borrar al usuario: así se conserva su historia.",
             "is_superuser": "Puede todo en este panel sin importar su rol. Úsalo solo para el responsable del sistema.",
         }
@@ -126,67 +125,94 @@ class IntentoLoginAdmin(admin.ModelAdmin):
         return False
 
 
-# --- Grupos de consulta creados por ADMIN (Dave, 4-dic-2026) ---
+# --- Grupos (roles) editables desde el panel (Dave, 4-dic-2026) ---
 #
-# Los roles fijos (SOL_MAT, VAL_MAT, DM, ADMIN, CONSULTA) los crean las migraciones y su lógica está
-# programada: en el panel se ven pero no se editan. ADMIN sí puede crear grupos NUEVOS y marcarles
-# solo los permisos de pantalla de PERMISOS_PANTALLA. Ningún grupo se elimina (se le quitan las
-# casillas o se quita a sus usuarios).
+# ADMIN crea, edita y elimina grupos. Cada grupo muestra solo las casillas de WebDM
+# (usuarios/permisos.py, CAPACIDADES), no los cientos de permisos internos del panel.
+# Un grupo con usuarios no se elimina: primero hay que quitárselos (así nadie pierde
+# acceso sin darse cuenta).
 
 from django import forms  # noqa: E402
+from django.contrib import messages  # noqa: E402
 from django.contrib.auth.admin import GroupAdmin  # noqa: E402
 from django.contrib.auth.models import Group, Permission  # noqa: E402
+from django.db.models import Case, Count, Q, When  # noqa: E402
+from django.shortcuts import redirect  # noqa: E402
 
-ROLES_FIJOS = {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}
-PERMISOS_PANTALLA = ["ver_catalogo_materiales", "ver_catalogo_servicios"]  # catalogo_sap/models.py
 
-admin.site.unregister(Group)
+def permisos_webdm():
+    """Las casillas de WebDM, en el orden de permisos.CAPACIDADES.
+
+    SQL: SELECT ... FROM auth_permission p JOIN django_content_type ct ON ...
+         WHERE (ct.app_label = 'usuarios' AND p.codename = 'solicitar_materiales') OR (...)
+         ORDER BY CASE WHEN ... THEN 0 WHEN ... THEN 1 ... END
+    """
+    llaves = list(permisos.CAPACIDADES.values())
+    filtro = Q()
+    for app, codename in llaves:
+        filtro |= Q(content_type__app_label=app, codename=codename)
+    orden = Case(*[When(content_type__app_label=app, codename=c, then=n) for n, (app, c) in enumerate(llaves)])
+    return Permission.objects.filter(filtro).order_by(orden)
+
+
+class CasillasPermisos(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, obj):
+        return obj.name  # "Validar solicitudes", sin "usuarios | usuario |" delante
 
 
 class GrupoForm(forms.ModelForm):
+    permissions = CasillasPermisos(
+        queryset=Permission.objects.none(), required=False, widget=forms.CheckboxSelectMultiple,
+        label="Qué puede hacer",
+        help_text="Los Centros se asignan a cada usuario y aplican a todo lo que marques aquí.",
+    )
+
     class Meta:
         model = Group
         fields = ("name", "permissions")
+        labels = {"name": "Nombre del grupo"}
 
-    def clean_name(self):
-        # Nadie crea ni renombra un grupo con el nombre de un rol fijo (le daría su lógica programada).
-        nombre = self.cleaned_data["name"].strip()
-        if nombre.upper() in ROLES_FIJOS:
-            raise forms.ValidationError("Ese nombre es de un rol fijo de WebDM.")
-        return nombre
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["permissions"].queryset = permisos_webdm()
+
+    def _save_m2m(self):
+        # El formulario solo maneja las casillas de WebDM: cualquier otro permiso que tuviera
+        # el grupo se conserva tal cual.
+        otros = list(self.instance.permissions.exclude(pk__in=permisos_webdm()))
+        super()._save_m2m()
+        if otros:
+            self.instance.permissions.add(*otros)
+
+
+admin.site.unregister(Group)
 
 
 @admin.register(Group)
 class GrupoAdmin(GroupAdmin):
     form = GrupoForm
-    list_display = ("name", "tipo", "pantallas")
+    filter_horizontal = ()
+    list_display = ("name", "casillas", "num_usuarios")
+    actions = None  # sin "eliminar seleccionados": cada grupo se elimina desde su ficha
 
-    def formfield_for_manytomany(self, db_field, request, **kwargs):
-        if db_field.name == "permissions":
-            # SQL: SELECT ... FROM auth_permission JOIN django_content_type ...
-            #      WHERE app_label = 'catalogo_sap' AND codename IN ('ver_catalogo_materiales', ...)
-            kwargs["queryset"] = Permission.objects.filter(
-                content_type__app_label="catalogo_sap", codename__in=PERMISOS_PANTALLA)
-        field = super().formfield_for_manytomany(db_field, request, **kwargs)
-        if db_field.name == "permissions":
-            field.label = "Pantallas que puede ver"
-            field.help_text = "Marca las pantallas de consulta que verán los usuarios de este grupo."
-        return field
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(n_usuarios=Count("user", distinct=True))
 
-    def has_change_permission(self, request, obj=None):
-        if obj is not None and obj.name in ROLES_FIJOS:
-            return False  # se abre en solo lectura
-        return super().has_change_permission(request, obj)
+    @admin.display(description="qué puede hacer")
+    def casillas(self, obj):
+        nombres = permisos_webdm().filter(group=obj).values_list("name", flat=True)
+        return ", ".join(nombres) or "Nada"
 
-    def has_delete_permission(self, request, obj=None):
-        return False
+    @admin.display(description="usuarios", ordering="n_usuarios")
+    def num_usuarios(self, obj):
+        return obj.n_usuarios
 
-    @admin.display(description="tipo")
-    def tipo(self, obj):
-        return "Rol fijo" if obj.name in ROLES_FIJOS else "Grupo de consulta"
-
-    @admin.display(description="pantallas")
-    def pantallas(self, obj):
-        if obj.name in ROLES_FIJOS:
-            return "(programadas)"
-        return ", ".join(p.name for p in obj.permissions.filter(codename__in=PERMISOS_PANTALLA)) or "Ninguna"
+    def delete_view(self, request, object_id, extra_context=None):
+        grupo = self.get_object(request, object_id)
+        if grupo is not None:
+            n = grupo.user_set.count()
+            if n:
+                messages.error(request, f"El grupo {grupo.name} tiene {n} usuario(s). Quítaselos primero "
+                                        "(en Usuarios, campo Roles) y luego elimínalo.")
+                return redirect("admin:auth_group_change", grupo.pk)
+        return super().delete_view(request, object_id, extra_context)

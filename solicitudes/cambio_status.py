@@ -303,7 +303,9 @@ def enviar(usuario, formset, solicitud=None):
     """Primer envío. Se llama solo si validar_para_envio() pasó."""
     solicitud = guardar_borrador(usuario, formset, solicitud)
 
-    directo_a_dm = usuario.groups.filter(name="VAL_MAT").exists()
+    from .flujo import roles_de  # quien tiene la casilla "Validar" manda directo a DM
+
+    directo_a_dm = "VAL_MAT" in roles_de(usuario)
     estado_nuevo = E.EN_DM if directo_a_dm else E.EN_VALIDACION
     solicitud.folio = siguiente_folio(Flujo.STAT_ZRA)
     solicitud.estado = Solicitud.Estado.EN_PROCESO

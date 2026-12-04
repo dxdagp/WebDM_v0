@@ -1,5 +1,5 @@
 from django.apps import AppConfig
-from django.db.models.signals import m2m_changed, post_migrate
+from django.db.models.signals import m2m_changed
 
 
 class UsuariosConfig(AppConfig):
@@ -17,8 +17,10 @@ class UsuariosConfig(AppConfig):
         user_logged_out.connect(sesiones.al_salir, dispatch_uid="webdm_bitacora_salir")
         # Cada contraseña equivocada queda en "Intentos fallidos" (usuarios/intentos.py).
         user_login_failed.connect(intentos.al_fallar, dispatch_uid="webdm_login_fallido")
-        # El rol ADMIN da acceso al panel (usuarios/permisos.py). Sin `sender`: post_migrate avisa
-        # una vez por cada app, y los permisos de cada app se crean en su propio aviso. Así, en el
-        # último aviso ya existen todos. La función es rápida y se puede repetir sin problema.
-        post_migrate.connect(permisos.sincronizar_permisos_admin, dispatch_uid="webdm_permisos_admin")
+        # La casilla "Administrar WebDM" da acceso al panel (usuarios/permisos.py): se recalcula
+        # "staff" cuando cambian los grupos de un usuario o las casillas de un grupo.
+        from django.contrib.auth.models import Group
+
         m2m_changed.connect(permisos.al_cambiar_grupos, sender=Usuario.groups.through, dispatch_uid="webdm_staff")
+        m2m_changed.connect(permisos.al_cambiar_permisos_grupo, sender=Group.permissions.through,
+                            dispatch_uid="webdm_staff_grupo")

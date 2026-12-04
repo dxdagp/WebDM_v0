@@ -49,11 +49,12 @@ TRANSICIONES = {
     "aprobar": Transicion("VAL_MAT", E.EN_VALIDACION, E.EN_DM, Evento.Tipo.APROBACION, exige_completa=True),
     "devolver": Transicion("VAL_MAT", E.EN_VALIDACION, E.DEVUELTA_SOL, Evento.Tipo.DEVOLUCION, pide_motivo=True),
     "cancelar": Transicion("VAL_MAT", E.EN_VALIDACION, E.CANCELADA, Evento.Tipo.CANCELACION, pide_motivo=True),
+    # "SOL" = solicitante de materiales o de servicios (usuarios/permisos.py).
     "reenviar": Transicion(
-        "SOL_MAT", E.DEVUELTA_SOL, E.EN_VALIDACION, Evento.Tipo.ENVIO, exige_completa=True, solo_propias=True
+        "SOL", E.DEVUELTA_SOL, E.EN_VALIDACION, Evento.Tipo.ENVIO, exige_completa=True, solo_propias=True
     ),
     "cancelar_propia": Transicion(
-        "SOL_MAT", E.DEVUELTA_SOL, E.CANCELADA, Evento.Tipo.CANCELACION, pide_motivo=True, solo_propias=True
+        "SOL", E.DEVUELTA_SOL, E.CANCELADA, Evento.Tipo.CANCELACION, pide_motivo=True, solo_propias=True
     ),
     # DM devuelve solo a VAL_MAT (Revisión 3, sección 7), nunca al solicitante.
     "devolver_a_validacion": Transicion("DM", E.EN_DM, E.EN_VALIDACION, Evento.Tipo.DEVOLUCION, pide_motivo=True),
@@ -67,10 +68,11 @@ FLUJOS_CON_TXT = {"AMPL_ZRA", "MOD_ZRA", "MOD_ZSA", "STAT_ZRA"}
 
 
 def roles_de(usuario):
-    roles = set(usuario.groups.values_list("name", flat=True))
-    if usuario.is_superuser:
-        roles.add("ADMIN")
-    return roles
+    """Capacidades del usuario (SOL, SOL_MAT, VAL_MAT, DM, ADMIN…) según las casillas de sus grupos.
+    Ver usuarios/permisos.py (Dave, 4-dic-2026: grupos editables desde el panel)."""
+    from usuarios.permisos import roles_de as capacidades
+
+    return capacidades(usuario)
 
 
 def faltantes(partida):
