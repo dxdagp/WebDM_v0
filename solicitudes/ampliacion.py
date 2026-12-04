@@ -480,8 +480,8 @@ def finalizar_partidas(usuario, partidas):
             "categoria_valoracion": modelo.categoria_valoracion if modelo else "",
             "almacen": a.almacen_destino.codigo if a.almacen_destino else "",
             "cebe": p.centro.centro_beneficio,
-            # Si el material está bloqueado (ZB) en algún Centro, el nuevo nace bloqueado (Dave, 4-dic-2026).
-            "status": material.status_al_ampliar(),
+            # El Centro nuevo nace con el Status del Centro modelo: ZB si está bloqueado ahí (Dave, 4-dic-2026).
+            "status": modelo.status if modelo else "",
         })
         if nuevo:  # si ya existía (p. ej. llegó por una importación), no es una ampliación de este folio
             historial.ampliacion_webdm(material, usuario, p, status=mc.status)

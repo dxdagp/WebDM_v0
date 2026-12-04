@@ -73,19 +73,6 @@ class MaterialSAP(models.Model):
     def __str__(self):
         return f"{self.codigo} · {self.descripcion}"
 
-    def status_al_ampliar(self, excepto=()):
-        """Status con el que nace un Centro NUEVO de este material (Dave, 4-dic-2026).
-
-        Si el material ya está bloqueado (ZB) en CUALQUIERA de sus Centros, el Centro nuevo nace con ZB;
-        si no, vacío. `excepto` = ids de MaterialCentro que no cuentan (los que se están agregando ahora).
-        La Petición de borrado no se copia: es del material, así que el Centro nuevo ya la tiene.
-
-        SQL:  SELECT 1 FROM catalogo_sap_materialcentro
-              WHERE material_id = %s AND status = 'ZB' [AND NOT id IN (...)] LIMIT 1
-        """
-        bloqueado = self.centros.filter(status=MaterialCentro.Status.BLOQUEADO).exclude(pk__in=excepto).exists()
-        return MaterialCentro.Status.BLOQUEADO if bloqueado else MaterialCentro.Status.DESBLOQUEADO
-
 
 class MaterialCentro(models.Model):
     """En qué Centros existe cada material. Código SAP + Centro no se repite (sección 17.1)."""

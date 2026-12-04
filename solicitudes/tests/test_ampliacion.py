@@ -258,7 +258,7 @@ class EnterValidaTests(Base):
 
 
 class HeredaBloqueoTests(Base):
-    """Dave, 4-dic-2026: si el material está bloqueado (ZB) o con petición de borrado, el Centro nuevo nace igual."""
+    """Dave, 4-dic-2026: el Centro nuevo nace con el Status del Centro modelo; la petición de borrado es del material."""
 
     def finalizar(self):
         self.post(self.sol, "enviar", self.renglon())
@@ -268,7 +268,7 @@ class HeredaBloqueoTests(Base):
         self.client.post(reverse("solicitudes:ampliacion_dm", args=[s.pk]), {"accion": "finalizar"})
         return MaterialCentro.objects.get(material=self.material, centro=self.c["meix"])
 
-    def test_material_bloqueado_amplia_bloqueado(self):
+    def test_modelo_bloqueado_amplia_bloqueado(self):
         MaterialCentro.objects.filter(material=self.material).update(status="ZB")
         MaterialSAP.objects.filter(pk=self.material.pk).update(peticion_borrado="X")
         mc = self.finalizar()
@@ -276,7 +276,7 @@ class HeredaBloqueoTests(Base):
         h = self.material.historial.get()
         self.assertEqual((h.tipo, h.centro, h.campo, h.despues), ("AMPLIACION", "MEIX", "Status heredado", "ZB"))
 
-    def test_material_sin_bloqueo_amplia_sin_bloqueo(self):
+    def test_modelo_sin_bloqueo_amplia_sin_bloqueo(self):
         mc = self.finalizar()
         self.assertEqual(mc.status, "")
         self.assertEqual(self.material.historial.get().campo, "")

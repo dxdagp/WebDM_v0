@@ -21,8 +21,7 @@ Reglas (confirmadas por Dave el 28-nov-2026):
   el historial del material.
 - PETICION_BORRADO es del material: si los renglones de un código traen valores distintos, no se importa ninguno.
   Si el código ya existe pero en OTRO Centro, se agrega el Centro al material existente
-  (su descripción y grupo de artículos deben coincidir con los que ya tiene). Si el material ya está
-  bloqueado (ZB) en alguno de sus Centros, el Centro nuevo nace con ZB (Dave, 4-dic-2026).
+  (su descripción y grupo de artículos deben coincidir con los que ya tiene).
 - Servicios: si el código ya existe en el catálogo de servicios, no se carga.
 - Un código tiene UNA descripción y UN grupo de artículos: si el archivo trae distintos,
   no se importa NINGUNO de sus renglones.
@@ -389,25 +388,15 @@ def importar(archivo, nombre, usuario, catalogo=Importacion.Catalogo.MATERIALES)
         # En PostgreSQL devuelve los id generados (RETURNING id), que usamos abajo.
         MaterialSAP.objects.bulk_create(materiales.values(), batch_size=LOTE)
         # Solo los materiales tienen Centro (con su grupo de compras, categoría, almacén y CeBe).
-        por_centro, heredados = [], set()
-        for r in nuevos:
-            if not r.centro:
-                continue
-            existente = ref.existentes.get(r.codigo)
-            status = r.datos["STATUS"]
-            # Ampliación de un material que YA está bloqueado (ZB) en otro Centro: el Centro nuevo nace
-            # con ZB aunque el archivo no lo diga (Dave, 4-dic-2026). Se ve en memoria, sin consultar.
-            if existente and status != "ZB" and any(c.status == "ZB" for c in existente.centros.values()):
-                status = "ZB"
-                heredados.add((existente.id, r.centro.codigo))
-            por_centro.append(MaterialCentro(
-                material_id=materiales[r.codigo].pk if r.codigo in materiales else existente.id, centro=r.centro,
-                grupo_compras=r.datos["GRUPO_COMPRAS"], cebe=r.datos["CEBE"],
-                categoria_valoracion=r.datos["CATEGORIA_VALORACION"], status=status, almacen=r.datos["ALMACEN"]))
+        por_centro = [MaterialCentro(material_id=(materiales[r.codigo].pk if r.codigo in materiales
+                                                  else ref.existentes[r.codigo].id), centro=r.centro,
+                                     grupo_compras=r.datos["GRUPO_COMPRAS"], cebe=r.datos["CEBE"],
+                                     categoria_valoracion=r.datos["CATEGORIA_VALORACION"], status=r.datos["STATUS"],
+                                     almacen=r.datos["ALMACEN"])
+                      for r in nuevos if r.centro]
         MaterialCentro.objects.bulk_create(por_centro, batch_size=LOTE)
         # Historial de cada material: alta (primer Centro) y ampliaciones (los demás Centros).
-        historial.importados(importacion, materiales.values(), [(mc.material_id, mc.centro.codigo) for mc in por_centro],
-                             heredados)
+        historial.importados(importacion, materiales.values(), [(mc.material_id, mc.centro.codigo) for mc in por_centro])
     except IntegrityError:
         # Alguien dio de alta uno de estos códigos mientras leíamos el archivo.
         raise ArchivoInvalido("Otro usuario agregó materiales mientras se importaba. Vuelve a intentarlo.")

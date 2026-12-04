@@ -79,23 +79,6 @@ class ImportarTests(TestCase):
         self.importa("123456\tFiltro de aire\tMEIX\tZRA\tPZA\tFA-1\tx")
         self.assertEqual(list(m.historial.values_list("tipo", flat=True)), ["ALTA", "AMPLIACION", "AMPLIACION"])
 
-    def test_ampliar_material_bloqueado_hereda_zb(self):
-        # Dave, 4-dic-2026: el material ya está ZB en MTTU; el archivo agrega MEIX sin columna STATUS.
-        self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t")
-        m = MaterialSAP.objects.get()
-        m.centros.update(status="ZB")
-        self.importa("123456\tFILTRO\tMEIX\tZRA\tPZA\t\t")
-        self.assertEqual(m.centros.get(centro__codigo="MEIX").status, "ZB")
-        h = m.historial.get(centro="MEIX")
-        self.assertEqual((h.tipo, h.campo, h.despues), ("AMPLIACION", "Status heredado", "ZB"))
-
-    def test_ampliar_material_sin_bloqueo_no_hereda(self):
-        self.importa("123456\tFILTRO\tMTTU\tZRA\tPZA\t\t")
-        self.importa("123456\tFILTRO\tMEIX\tZRA\tPZA\t\t")
-        m = MaterialSAP.objects.get()
-        self.assertEqual(m.centros.get(centro__codigo="MEIX").status, "")
-        self.assertEqual(m.historial.get(centro="MEIX").campo, "")
-
     def test_buenos_entran_aunque_otros_fallen(self):
         imp = self.importa(
             "123456\tFILTRO\tMTTU\tZRA\tPZA\t\t",

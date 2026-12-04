@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from catalogo_sap.models import HistorialMaterial, MaterialCentro, MaterialSAP
+from catalogo_sap.models import HistorialMaterial, MaterialSAP
 from solicitudes.tests.datos import crear_catalogos, crear_usuario
 
 # Formularios vacíos de los inlines (Centros e Historial) que el admin espera en el POST.
@@ -48,22 +48,6 @@ class AltaAdminTests(TestCase):
             "tipo", "origen", "folio", "centro", "solicitante", "usuario"))
         self.assertEqual(movs, [("ALTA", "ADMIN", "ADMIN", self.c["mttu"].codigo, self.sol.pk, self.admin.pk),
                                 ("AMPLIACION", "ADMIN", "ADMIN", self.c["meix"].codigo, self.sol.pk, self.admin.pk)])
-
-    def test_agregar_centro_a_material_bloqueado_hereda_zb(self):
-        # Dave, 4-dic-2026: el material ya está ZB en MTTU; al agregarle MEIX en la ficha, MEIX nace con ZB.
-        m = MaterialSAP.objects.create(codigo="500002", descripcion="FILTRO", tipo_material="ZRA", origen="IMPORT",
-                                       creado_por=self.sol)
-        mc = MaterialCentro.objects.create(material=m, centro=self.c["mttu"], status="ZB")
-        datos = {"codigo": "500002", "descripcion": "FILTRO", "tipo_material": "ZRA", **INLINES_VACIOS,
-                 "centros-TOTAL_FORMS": "2", "centros-INITIAL_FORMS": "1",
-                 "centros-0-id": mc.pk, "centros-0-material": m.pk, "centros-0-centro": self.c["mttu"].pk,
-                 "centros-0-status": "ZB", "centros-1-material": m.pk, "centros-1-centro": self.c["meix"].pk,
-                 "centros-1-status": ""}
-        r = self.client.post(reverse("admin:catalogo_sap_materialcatalogo_change", args=[m.pk]), datos)
-        self.assertEqual(r.status_code, 302, r.content.decode()[:3000])
-        self.assertEqual(m.centros.get(centro=self.c["meix"]).status, "ZB")
-        h = m.historial.get()
-        self.assertEqual((h.tipo, h.centro, h.campo, h.despues), ("AMPLIACION", self.c["meix"].codigo, "Status heredado", "ZB"))
 
     def test_servicio_sin_iconos_de_usuario(self):
         html = self.client.get(reverse("admin:catalogo_sap_serviciocatalogo_add")).content.decode()
