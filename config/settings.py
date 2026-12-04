@@ -145,10 +145,10 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-# La sesión expira tras 30 minutos SIN actividad (Revisión 3, sección 14).
+# La sesión expira tras 2 horas SIN actividad (Dave, 4-dic-2026; antes 30 minutos).
 # SESSION_COOKIE_AGE fija la duración; SESSION_SAVE_EVERY_REQUEST reinicia el
 # reloj en cada petición, así que solo expira si el usuario deja de usar WebDM.
-SESSION_COOKIE_AGE = 30 * 60
+SESSION_COOKIE_AGE = 2 * 60 * 60  # 7200 segundos
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 

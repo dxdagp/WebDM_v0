@@ -165,7 +165,7 @@ user_logged_out.connect(sesiones.al_salir)
 
 `al_entrar` crea un renglón en `usuarios_bitacorasesion` con la IP (`REMOTE_ADDR`), el navegador (User-Agent) y la llave de la sesión. `al_salir` lo cierra como LOGOUT_MANUAL.
 
-**¿Y el TIMEOUT?** Cuando pasan 30 minutos sin actividad, nadie avisa: el navegador simplemente deja de pedir páginas. Por eso, la próxima vez que esa persona entra, `cerrar_vencidas()` busca sus registros abiertos y revisa en `django_session` si su sesión sigue viva:
+**¿Y el TIMEOUT?** Cuando pasan 2 horas sin actividad, nadie avisa: el navegador simplemente deja de pedir páginas. Por eso, la próxima vez que esa persona entra, `cerrar_vencidas()` busca sus registros abiertos y revisa en `django_session` si su sesión sigue viva:
 
 ```sql
 SELECT 1 FROM django_session WHERE session_key = '…' AND expire_date > now();

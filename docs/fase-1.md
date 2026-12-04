@@ -145,7 +145,7 @@ Solicitud (flujo, folio, solicitante, Centro de origen, estado de cabecera)
 - **Roles = grupos de Django.** La migración `usuarios/migrations/0003_roles_iniciales.py` es una **migración de datos**: en vez de crear tablas, inserta los grupos SOL_MAT, VAL_MAT, DM y ADMIN. Así toda base nueva nace con los roles. Fíjate en que trae dos funciones: `crear_roles` (ir hacia adelante) y `borrar_roles` (revertir).
 - **Centros autorizados:** `Usuario.centros` es un `ManyToManyField`. En PostgreSQL eso crea una tabla intermedia `usuarios_usuario_centros` con dos columnas (`usuario_id`, `centro_id`): un usuario tiene muchos Centros y un Centro tiene muchos usuarios.
 - **Se quitó el campo `area`** de la fase 0; lo reemplazan los Centros.
-- **Sesión de 30 minutos sin actividad** (`config/settings.py`): `SESSION_COOKIE_AGE = 1800` y `SESSION_SAVE_EVERY_REQUEST = True`. La segunda reinicia el reloj en cada clic, así que solo expira si el usuario se queda quieto 30 minutos.
+- **Sesión de 2 horas sin actividad** (`config/settings.py`, antes 30 minutos): `SESSION_COOKIE_AGE = 7200` y `SESSION_SAVE_EVERY_REQUEST = True`. La segunda reinicia el reloj en cada clic, así que solo expira si el usuario se queda quieto 2 horas.
 - **Contraseña mínima de 8 caracteres:** `MinimumLengthValidator` con `min_length: 8`. Django guarda solo el **hash** de la contraseña, nunca el texto.
 - `BitacoraSesion` ya existe como tabla; el código que la llena al entrar y salir llega en la fase 3.
 

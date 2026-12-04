@@ -6,7 +6,7 @@ Tres piezas:
    (`user_logged_out`). Conectamos una función a cada aviso para escribir la bitácora.
    Se conectan en `usuarios/apps.py`.
 
-2. Cierre por inactividad. Cuando la sesión vence (30 minutos sin usar WebDM) nadie
+2. Cierre por inactividad. Cuando la sesión vence (2 horas sin usar WebDM) nadie
    avisa: el navegador simplemente deja de mandar peticiones. Por eso, la próxima vez
    que esa persona entra, revisamos sus registros abiertos: si su sesión ya no existe
    o venció, la cerramos como TIMEOUT con la hora de su última actividad.
