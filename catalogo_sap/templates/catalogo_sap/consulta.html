@@ -27,7 +27,7 @@
     </div>
   </details>
   {% endif %}
-  <span class="small text-secondary align-self-center">Escribe en el renglón de filtros (bajo los encabezados) y presiona Enter o Buscar. Con los filtros vacíos se muestra todo.{% if not es_servicios %} Clic en el código para ver el material completo.{% endif %}</span>
+  <span class="small text-secondary align-self-center">Escribe en el renglón de filtros (bajo los encabezados) y presiona Enter o Buscar. Con los filtros vacíos se muestra todo.{% if not es_servicios %} En Status y Petición de borrado, LIBRE = vacíos.{% endif %}{% if not es_servicios %} Clic en el código para ver el material completo.{% endif %}</span>
 </form>
 {# Con 1000 renglones por página, la paginación también va arriba para no bajar hasta el final. #}
 {% include "catalogo_sap/_paginas.html" with pagina=pagina lugar="arriba" %}
@@ -37,30 +37,8 @@
       <tr>{% for c in columnas %}<th>{{ c.titulo }}</th>{% endfor %}</tr>
       <tr class="wd-filtros">
         {% for c in columnas %}<th>
-          {% if c.nombre == "centro" %}
-            <select name="centro" form="filtros" onchange="this.form.submit()">
-              <option value=""></option>
-              {% for ce in centros %}<option value="{{ ce.pk }}"{% if c.valor == ce.pk|stringformat:"s" %} selected{% endif %}>{{ ce.codigo }}</option>{% endfor %}
-            </select>
-          {% elif c.nombre == "status" %}
-            <select name="status" form="filtros" onchange="this.form.submit()" aria-label="Filtrar Status">
-              <option value=""></option>
-              <option value="ZB"{% if c.valor == "ZB" %} selected{% endif %}>ZB</option>
-              <option value="LIBRE"{% if c.valor == "LIBRE" %} selected{% endif %}>(vacío)</option>
-            </select>
-          {% elif c.nombre == "borrado" %}
-            <select name="borrado" form="filtros" onchange="this.form.submit()" aria-label="Filtrar Petición de borrado">
-              <option value=""></option>
-              <option value="X"{% if c.valor == "X" %} selected{% endif %}>X</option>
-              <option value="LIBRE"{% if c.valor == "LIBRE" %} selected{% endif %}>(vacío)</option>
-            </select>
-          {% elif c.nombre == "origen" %}
-            <select name="origen" form="filtros" onchange="this.form.submit()">
-              <option value=""></option>
-              {% for v, txt in origenes %}<option value="{{ v }}"{% if c.valor == v %} selected{% endif %}>{{ v }}</option>{% endfor %}
-            </select>
-          {% elif c.filtra %}
-            <input name="{{ c.nombre }}" placeholder=" " value="{{ c.valor }}" form="filtros" aria-label="Filtrar {{ c.titulo }}"{% if c.nombre == "anio" %} inputmode="numeric"{% endif %}>
+          {% if c.filtra %}
+            <input name="{{ c.nombre }}" placeholder=" " value="{{ c.valor }}" form="filtros" aria-label="Filtrar {{ c.titulo }}"{% if c.nombre == "anio" %} inputmode="numeric"{% endif %}{% if c.nombre == "status" or c.nombre == "borrado" %} title="Escribe LIBRE para ver los vacíos"{% endif %}>
           {% endif %}
         </th>{% endfor %}
       </tr>

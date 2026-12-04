@@ -96,6 +96,23 @@ class PantallasTests(TestCase):
         self.assertIn("Status\tPetición de borrado", texto)
         self.assertIn("310002", texto)
 
+    def test_filtros_de_texto_libre(self):
+        """Sin listas desplegables (Dave, 4-dic-2026): se escribe, contiene, sin distinguir mayúsculas."""
+        self.client.force_login(self.dm)
+        url = reverse("catalogo_sap:consulta")
+        r = self.client.get(url, {"buscar": 1, "centro": "ei"})  # MEIX
+        self.assertContains(r, ">310002<")
+        self.assertNotContains(r, ">310001<")
+        r = self.client.get(url, {"buscar": 1, "status": "zb"})
+        self.assertContains(r, ">310001<")
+        self.assertNotContains(r, ">310002<")
+        r = self.client.get(url, {"buscar": 1, "borrado": "libre"})  # LIBRE = vacíos
+        self.assertContains(r, ">310001<")
+        self.assertNotContains(r, ">310002<")
+        r = self.client.get(url, {"buscar": 1, "origen": "imp"})
+        self.assertContains(r, ">310001<")
+        self.assertNotContains(r, "<select")
+
     def test_solo_admin_cambia_la_peticion_de_borrado(self):
         url = reverse("catalogo_sap:peticion_borrado", args=[self.m.pk])
         self.client.force_login(self.dm)

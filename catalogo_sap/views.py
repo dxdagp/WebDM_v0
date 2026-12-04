@@ -8,7 +8,6 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
-from catalogos.models import Centro
 
 from . import exportar
 from . import historial as historial_material
@@ -35,7 +34,8 @@ CATALOGOS = {
 COLUMNAS_MATERIALES = [
     ("codigo", "material__codigo__startswith", "Código SAP"),
     ("tipo", "material__tipo_material__icontains", "Tipo de material"),
-    ("centro", "centro_id", "Centro"),
+    # Centro se escribe (Dave, 4-dic-2026: sin listas desplegables): se busca en el código del Centro.
+    ("centro", "centro__codigo__icontains", "Centro"),
     ("descripcion", "material__descripcion__icontains", "Descripción"),
     ("umb", None, "UMB"),
     ("grupo_compras", None, "Grupo de compras"),
@@ -51,13 +51,15 @@ COLUMNAS_MATERIALES = [
     ("almacen", None, "Almacén"),
     ("cebe", None, "CeBe"),
     # Status en el Centro (Dave, 30-nov-2026): ZB = bloqueado, vacío = desbloqueado.
-    ("status", "status", "Status"),
+    ("status", "status__icontains", "Status"),
     # Petición de borrado (Dave, 30-nov-2026): es del material, X o vacío; solo en el catálogo de materiales.
-    ("borrado", "material__peticion_borrado", "Petición de borrado"),
-    ("origen", "material__origen", "Origen"),
+    ("borrado", "material__peticion_borrado__icontains", "Petición de borrado"),
+    ("origen", "material__origen__icontains", "Origen"),
 ]
-# En la URL "vacío" no se puede mandar como filtro (vacío = sin filtro): se usa la palabra LIBRE.
-FILTROS_FIJOS = {"status": {"ZB": "ZB", "LIBRE": ""}, "borrado": {"X": "X", "LIBRE": ""}}
+# Todos los filtros son texto libre (Dave, 4-dic-2026). Un filtro vacío significa "sin filtro", así que
+# para buscar los renglones con Status o Petición de borrado VACÍOS se escribe LIBRE (igual que en la
+# modificación masiva). Estos son los filtros que entienden esa palabra: (parámetro GET -> campo exacto).
+FILTROS_LIBRE = {"status": "status", "borrado": "material__peticion_borrado"}
 
 # Servicios: mismo formato que materiales (pedido de Dave), un renglón por código y sin Centro.
 COLUMNAS_SERVICIOS = [
@@ -66,7 +68,7 @@ COLUMNAS_SERVICIOS = [
     ("tipo", "tipo_material__icontains", "Tipo de material"),
     ("umb", None, "UMB"),
     ("grupo_articulos", "grupo_articulos__icontains", "Grupo de artículos"),
-    ("origen", "origen", "Origen"),
+    ("origen", "origen__icontains", "Origen"),
 ]
 
 
@@ -99,14 +101,15 @@ def _filtrar(request, servicio):
     for nombre, busqueda, titulo in definicion:
         valor = request.GET.get(nombre, "").strip()
         if busqueda and valor:
-            if (nombre in ("centro", "anio") and not valor.isdigit()) or (nombre in FILTROS_FIJOS and valor not in FILTROS_FIJOS[nombre]):
-                valor = ""  # basura en la URL: se ignora en vez de tronar
-            elif nombre in FILTROS_FIJOS:
-                # WHERE status = 'ZB'   o   WHERE status = ''   (igual con peticion_borrado)
-                renglones = renglones.filter(**{busqueda: FILTROS_FIJOS[nombre][valor]})
+            if nombre == "anio" and not valor.isdigit():
+                valor = ""  # el año es un número exacto: si no es número se ignora en vez de tronar
+            elif nombre in FILTROS_LIBRE and valor.upper() == "LIBRE":
+                # WHERE status = ''   (o peticion_borrado = ''): los que NO tienen marca.
+                renglones = renglones.filter(**{FILTROS_LIBRE[nombre]: ""})
                 hay_filtros = True
             else:
-                # Cada filtro con valor agrega un AND al WHERE.
+                # Cada filtro con valor agrega un AND al WHERE. Con __icontains Django genera
+                # UPPER(campo::text) LIKE UPPER('%valor%'): "contiene", sin distinguir mayúsculas.
                 renglones = renglones.filter(**{busqueda: valor})
                 hay_filtros = True
         columnas.append({"nombre": nombre, "titulo": titulo, "filtra": bool(busqueda), "valor": valor})
@@ -135,8 +138,7 @@ def consulta(request, catalogo="materiales"):
     return render(request, "catalogo_sap/consulta.html", {
         "catalogo": catalogo, "titulo": datos_catalogo["titulo"], "es_servicios": datos_catalogo["servicio"],
         "puede_importar": puede_importar(request.user), "filtros_url": _sin_pagina(request),
-        "columnas": columnas, "hay_filtros": hay_filtros, "buscado": buscado, "centros": Centro.objects.order_by("codigo"),
-        "origenes": MaterialSAP.Origen.choices,
+        "columnas": columnas, "hay_filtros": hay_filtros, "buscado": buscado,
         "pagina": Paginator(renglones, POR_PAGINA).get_page(request.GET.get("pagina")),
     })
 

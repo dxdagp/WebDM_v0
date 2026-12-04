@@ -243,7 +243,7 @@ class PantallasTests(TestCase):
         r = self.client.get(reverse("catalogo_sap:servicios"), {"buscar": 1})
         self.assertContains(r, "555555")
         self.assertNotContains(r, "123456")
-        r = self.client.get(reverse("catalogo_sap:consulta"), {"descripcion": "filt", "centro": self.c["meix"].pk})
+        r = self.client.get(reverse("catalogo_sap:consulta"), {"descripcion": "filt", "centro": "MEIX"})
         self.assertNotContains(r, "123456")  # existe solo en MTTU
 
     def test_materiales_un_renglon_por_material_y_centro(self):
@@ -253,7 +253,7 @@ class PantallasTests(TestCase):
         self.assertEqual([(mc.material.codigo, mc.centro.codigo) for mc in r.context["pagina"]],
                          [("123456", "MEIX"), ("123456", "MTTU")])
         self.assertContains(r, "CEBE-MEIX")
-        r = self.client.get(reverse("catalogo_sap:consulta"), {"centro": self.c["mttu"].pk})
+        r = self.client.get(reverse("catalogo_sap:consulta"), {"centro": "MTTU"})
         self.assertEqual(r.context["pagina"].paginator.count, 1)
 
 
@@ -316,7 +316,7 @@ class CatalogoCompletoTests(TestCase):
         self.assertEqual(codigos(marca="marc"), ["100001"])
         self.assertEqual(codigos(anio="2024"), ["100001"])
         self.assertEqual(codigos(no_parte="bd"), ["200002"])
-        self.assertEqual(codigos(origen="IMPORT", centro=str(self.c["meix"].pk)), ["200002"])
+        self.assertEqual(codigos(origen="IMPORT", centro="meix"), ["200002"])
         self.assertEqual(codigos(anio="abc"), ["100001", "200002"])  # basura: se ignora
         r = self.client.get(url)
         self.assertNotContains(r, 'name="almacen"')  # Almacén y UMB no se filtran
