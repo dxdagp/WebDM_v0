@@ -23,10 +23,16 @@ def alta_webdm(material, usuario, partida):
         **_de_partida(partida))
 
 
-def ampliacion_webdm(material, usuario, partida):
-    """DM finalizó una AMPL_ZRA: el material ya existe en el Centro nuevo."""
+def _heredado(status):
+    """Si el Centro nuevo nació bloqueado (heredó el ZB del material), el renglón de la ampliación lo dice."""
+    return {"campo": "Status heredado", "despues": status} if status else {}
+
+
+def ampliacion_webdm(material, usuario, partida, status=""):
+    """DM finalizó una AMPL_ZRA: el material ya existe en el Centro nuevo (status = el que heredó)."""
     return HistorialMaterial.objects.create(
-        material=material, tipo=H.AMPLIACION, usuario=usuario, centro=partida.centro.codigo, **_de_partida(partida))
+        material=material, tipo=H.AMPLIACION, usuario=usuario, centro=partida.centro.codigo, **_de_partida(partida),
+        **_heredado(status))
 
 
 def modificacion_webdm(material, usuario, partida, campo, antes, despues):
@@ -50,18 +56,20 @@ def correccion_codigo(material, usuario, partida, antes, despues):
         **_de_partida(partida))
 
 
-def alta_admin(material, usuario, centros, nuevo):
+def alta_admin(material, usuario, centros, nuevo, heredados=()):
     """Material o servicio dado de alta (nuevo=True) o ampliado a Centros en Administración.
 
     centros = códigos de los Centros agregados en la pantalla, en orden. En un alta, el primer
     Centro es el alta y los demás, ampliaciones; al editar, todos son ampliaciones.
     Solicitó = "Solicitado por" de la ficha; Atendió = el administrador que guardó.
+    heredados = códigos de los Centros que nacieron con ZB heredado del material.
     Un solo INSERT ... VALUES (...), (...) para todos los renglones.
     """
     base = {"material": material, "origen": ADMIN, "folio": "ADMIN", "solicitante_id": material.creado_por_id,
             "usuario": usuario}
     tipos = [H.ALTA if nuevo and i == 0 else H.AMPLIACION for i in range(len(centros))]
-    movimientos = [HistorialMaterial(tipo=tipo, centro=centro, **base) for tipo, centro in zip(tipos, centros)]
+    movimientos = [HistorialMaterial(tipo=tipo, centro=centro, **base, **_heredado("ZB" if centro in heredados else ""))
+                   for tipo, centro in zip(tipos, centros)]
     if nuevo and not centros:  # servicio, o material guardado aún sin Centros
         movimientos.append(HistorialMaterial(tipo=H.ALTA, **base))
     return HistorialMaterial.objects.bulk_create(movimientos)
@@ -87,13 +95,14 @@ def status_importado(importacion, cambios):
     ], batch_size=1000)
 
 
-def importados(importacion, nuevos, centros):
+def importados(importacion, nuevos, centros, heredados=()):
     """Importación del TXT de SAP.
 
     nuevos  = materiales creados por esta importación (ya con id).
     centros = [(material_id, código de Centro)] de cada renglón importado, en el orden del archivo.
     El primer Centro de un material nuevo es su alta; los siguientes, y los de materiales que ya
     existían, son ampliaciones.
+    heredados = {(material_id, código de Centro)} que nacieron con ZB heredado del material.
     """
     base = {"origen": IMPORT, "importacion": importacion, "folio": importacion.nombre_archivo[:30],
             "usuario_id": importacion.usuario_id, "fecha": importacion.fecha}
@@ -102,7 +111,8 @@ def importados(importacion, nuevos, centros):
     for material_id, centro in centros:
         tipo = H.ALTA if material_id in sin_alta else H.AMPLIACION
         sin_alta.discard(material_id)
-        movimientos.append(HistorialMaterial(material_id=material_id, tipo=tipo, centro=centro, **base))
+        movimientos.append(HistorialMaterial(material_id=material_id, tipo=tipo, centro=centro, **base,
+                                             **_heredado("ZB" if (material_id, centro) in heredados else "")))
     # Servicios (sin Centro): solo su alta.
     movimientos += [HistorialMaterial(material_id=pk, tipo=H.ALTA, **base) for pk in sin_alta]
     HistorialMaterial.objects.bulk_create(movimientos, batch_size=1000)

@@ -91,9 +91,19 @@ class CatalogoAdminBase(admin.ModelAdmin):
     def save_related(self, request, form, formsets, change):
         """Después de guardar los Centros (los inlines), escribe el historial del alta o de los Centros nuevos."""
         super().save_related(request, form, formsets, change)
-        centros = [mc.centro.codigo for fs in formsets if fs.model is MaterialCentro for mc in fs.new_objects]
+        nuevos = [mc for fs in formsets if fs.model is MaterialCentro for mc in fs.new_objects]
+        # Si el material ya estaba bloqueado (ZB) en un Centro que tenía ANTES de guardar, los Centros
+        # agregados ahora nacen con ZB (Dave, 4-dic-2026).  UPDATE ... SET status = 'ZB' WHERE id = %s
+        heredados = []
+        if change and form.instance.status_al_ampliar(excepto=[mc.pk for mc in nuevos]):
+            for mc in nuevos:
+                if mc.status != MaterialCentro.Status.BLOQUEADO:
+                    mc.status = MaterialCentro.Status.BLOQUEADO
+                    mc.save(update_fields=["status"])
+                    heredados.append(mc.centro.codigo)
+        centros = [mc.centro.codigo for mc in nuevos]
         if not change or centros:
-            historial.alta_admin(form.instance, request.user, centros, nuevo=not change)
+            historial.alta_admin(form.instance, request.user, centros, nuevo=not change, heredados=heredados)
 
 
 @admin.register(MaterialCatalogo)
