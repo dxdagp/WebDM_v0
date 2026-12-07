@@ -257,8 +257,8 @@ class EnterValidaTests(Base):
             self.assertIn('value="validar"', form[:form.index('type="submit"') + 80])
 
 
-class HeredaBloqueoTests(Base):
-    """Dave, 4-dic-2026: el Centro nuevo nace con el Status del Centro modelo; la petición de borrado es del material."""
+class AmpliaSinBloqueoTests(Base):
+    """Dave, 7-dic-2026: el Centro nuevo nace sin ZB aunque el modelo esté bloqueado; la petición de borrado no se toca."""
 
     def finalizar(self):
         self.post(self.sol, "enviar", self.renglon())
@@ -268,13 +268,15 @@ class HeredaBloqueoTests(Base):
         self.client.post(reverse("solicitudes:ampliacion_dm", args=[s.pk]), {"accion": "finalizar"})
         return MaterialCentro.objects.get(material=self.material, centro=self.c["meix"])
 
-    def test_modelo_bloqueado_amplia_bloqueado(self):
+    def test_modelo_bloqueado_amplia_sin_bloqueo(self):
         MaterialCentro.objects.filter(material=self.material).update(status="ZB")
         MaterialSAP.objects.filter(pk=self.material.pk).update(peticion_borrado="X")
         mc = self.finalizar()
-        self.assertEqual((mc.status, mc.material.peticion_borrado), ("ZB", "X"))
+        self.assertEqual((mc.status, mc.material.peticion_borrado), ("", "X"))  # sin ZB; la X sigue
+        # El Centro modelo no cambia: sigue bloqueado.
+        self.assertEqual(MaterialCentro.objects.exclude(pk=mc.pk).get(material=self.material).status, "ZB")
         h = self.material.historial.get()
-        self.assertEqual((h.tipo, h.centro, h.campo, h.despues), ("AMPLIACION", "MEIX", "Status heredado", "ZB"))
+        self.assertEqual((h.tipo, h.centro, h.campo, h.despues), ("AMPLIACION", "MEIX", "", ""))
 
     def test_modelo_sin_bloqueo_amplia_sin_bloqueo(self):
         mc = self.finalizar()
