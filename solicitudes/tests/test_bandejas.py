@@ -51,6 +51,10 @@ class BandejaTests(TestCase):
             self.assertContains(r, texto)
         for fuera in ["Ubicación de la refacción", "No. Parte Original", "En espera desde", "<th>Estado</th>"]:
             self.assertNotContains(r, fuera)
+        # Pedido de Dave (9-dic-2026): botón corto y Exportar pegado a la derecha, en la misma línea.
+        self.assertContains(r, "Finalizar c/código")
+        self.assertNotContains(r, "Terminar altas con el código capturado")
+        self.assertContains(r, 'class="wd-exportar wd-exportar-derecha"')
 
     def test_dm_cancela_desde_atender(self):
         # Pedido de Dave (3-dic-2026): botón Cancelar en la bandeja de DM, con el motivo de cada renglón.

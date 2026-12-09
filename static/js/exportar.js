@@ -10,6 +10,28 @@
 (function () {
   "use strict";
 
+  // --- Cerrar el menú Exportar ▾ (pedido de Dave, 9-dic-2026) ------------------------------
+  // El menú es un <details>: solo se cerraba volviendo a hacer clic en "Exportar ▾". Ahora se
+  // cierra al elegir una opción, al hacer clic en cualquier otra parte de la página o con Esc.
+  // Un solo "escucha" en todo el documento atiende los menús del catálogo y de la bandeja.
+  // Quitar el atributo `open` no cancela la opción elegida: la descarga o la copia siguen igual.
+  function cerrarMenus(excepto) {
+    document.querySelectorAll("details.wd-exportar[open]").forEach(function (menu) {
+      if (menu !== excepto) menu.open = false;
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var menu = e.target.closest("details.wd-exportar");
+    if (menu && e.target.closest(".wd-exportar-menu a, .wd-exportar-menu button")) {
+      cerrarMenus(null);      // clic en una opción: se cierra este menú (y cualquier otro)
+    } else {
+      cerrarMenus(menu);      // clic afuera: se cierran todos; clic en "Exportar ▾" lo abre/cierra como siempre
+    }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") cerrarMenus(null);
+  });
+
   function copiarViejo(texto) {
     // navigator.clipboard solo funciona en https o en localhost. En http dentro de la red
     // de la empresa usamos el método antiguo: un textarea oculto y execCommand("copy").
