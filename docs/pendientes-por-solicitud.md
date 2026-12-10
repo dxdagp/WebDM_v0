@@ -1,4 +1,4 @@
-# Pendientes de mi atención: una fila por solicitud
+# Pendientes: una fila por solicitud
 
 Pedido de Dave (2-dic-2026): la bandeja lista **solicitudes**, no partidas. Al abrir una
 solicitud aparecen sus partidas pendientes con los botones de tu rol.

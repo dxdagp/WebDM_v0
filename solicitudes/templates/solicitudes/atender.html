@@ -7,7 +7,7 @@
 {# pendientes para mí y los botones de mi rol. La lista de solicitudes está en pendientes.html. #}
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
-    <div class="text-secondary small"><a href="{% url 'solicitudes:pendientes' %}?tab={{ activa }}">Pendientes de mi atención</a> / {{ solicitud.folio }}</div>
+    <div class="text-secondary small"><a href="{% url 'solicitudes:pendientes' %}?tab={{ activa }}">Pendientes</a> / {{ solicitud.folio }}</div>
     <h1 class="h4 fw-bold mb-1">{{ solicitud.folio }} <span class="wd-estado align-middle">{{ solicitud.estado }}</span></h1>
     <div class="text-secondary">{{ solicitud.get_flujo_display }} · {{ solicitud.solicitante }} · enviada {{ solicitud.enviada|date:"d/m/Y H:i"|default:"—" }}</div>
   </div>
