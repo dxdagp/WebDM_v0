@@ -304,7 +304,7 @@ class CatalogoCompletoTests(TestCase):
     def test_alta_en_webdm_llena_todas_las_columnas(self):
         m = MaterialSAP.objects.get(codigo="100001")
         self.assertEqual((m.ubicacion, m.tipo_unidad, m.marca, m.version, m.anio_modelo, m.partida_origen),
-                         ("MOTOR", "TRACTO", "MARCA", "V1", 2024, self.partida))
+                         ("MOTOR", "TRACTO", "MARCA", "V1", "2024", self.partida))
         self.assertEqual(m.centros.get().almacen, "RC01")
 
     def test_filtros_por_columna(self):
@@ -317,7 +317,8 @@ class CatalogoCompletoTests(TestCase):
         self.assertEqual(codigos(anio="2024"), ["100001"])
         self.assertEqual(codigos(no_parte="bd"), ["100001", "200002"])  # No. Parte inactivo: sin filtro (10-dic-2026)
         self.assertEqual(codigos(origen="IMPORT", centro="meix"), ["200002"])
-        self.assertEqual(codigos(anio="abc"), ["100001", "200002"])  # basura: se ignora
+        self.assertEqual(codigos(anio="202"), ["100001"])  # texto "contiene", como los demás (10-dic-2026)
+        self.assertEqual(codigos(anio="abc"), [])
         r = self.client.get(url)
         self.assertNotContains(r, 'name="almacen"')  # Almacén y UMB no se filtran
         self.assertNotContains(r, "No. Parte")

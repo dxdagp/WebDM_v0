@@ -47,7 +47,7 @@ COLUMNAS_MATERIALES = [
     ("tipo_unidad", "material__tipo_unidad__icontains", "Tipo de unidad"),
     ("marca", "material__marca__icontains", "Marca"),
     ("version", "material__version__icontains", "Versión"),
-    ("anio", "material__anio_modelo", "Año modelo"),
+    ("anio", "material__anio_modelo__icontains", "Año modelo"),
     ("compatibilidad", "material__compatibilidad__icontains", "Compatibilidad"),
     ("almacen", None, "Almacén"),
     ("cebe", None, "CeBe"),
@@ -106,9 +106,7 @@ def _filtrar(request, servicio):
     for nombre, busqueda, titulo in definicion:
         valor = request.GET.get(nombre, "").strip()
         if busqueda and valor:
-            if nombre == "anio" and not valor.isdigit():
-                valor = ""  # el año es un número exacto: si no es número se ignora en vez de tronar
-            elif nombre in FILTROS_LIBRE and valor.upper() == "LIBRE":
+            if nombre in FILTROS_LIBRE and valor.upper() == "LIBRE":
                 # WHERE status = ''   (o peticion_borrado = ''): los que NO tienen marca.
                 renglones = renglones.filter(**{FILTROS_LIBRE[nombre]: ""})
                 hay_filtros = True

@@ -5,7 +5,7 @@ renglones juntos forman un *formset* (un conjunto de formularios iguales).
 
 Dos niveles de validación (Revisión 3, sección 6):
 - Guardar borrador: PERMISIVO con lo que falta, pero nunca guarda valores
-  inválidos (un año "20A4", un texto de 41 caracteres, un grupo de compras
+  inválidos (un año "20A4" o un rango "2026-2021", un texto de 41 caracteres, un grupo de compras
   de otro Centro). Eso lo hacen los campos y `clean()` de cada formulario.
 - Enviar: ESTRICTO. Además exige todos los campos obligatorios. Eso lo hace
   `validar_para_envio()` en el formset.
@@ -16,7 +16,7 @@ from django.conf import settings
 
 from catalogos.models import Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, UMB
 
-from .normalizar import texto_sap
+from .normalizar import anio_modelo, texto_sap
 from .rapido import FormsetCompartido, compartir_catalogos
 
 
@@ -29,6 +29,20 @@ class CampoTextoSAP(forms.CharField):
     def to_python(self, value):
         # to_python corre ANTES de validar la longitud: así "Óptimo" cuenta ya normalizado.
         return texto_sap(super().to_python(value))
+
+
+class CampoAnioModelo(forms.CharField):
+    """Año modelo: un año ("2024") o un rango ("2021-2026"). Acepta "2021 - 2026" y lo deja sin espacios."""
+
+    def __init__(self, **kwargs):
+        # max_length 11 en la caja para dejar escribir "2021 - 2026"; se guarda ya normalizado (9).
+        super().__init__(required=False, max_length=11, **kwargs)
+
+    def to_python(self, value):
+        valor, error = anio_modelo(super().to_python(value))
+        if error:
+            raise forms.ValidationError(error, code="anio_modelo")
+        return valor
 
 
 class Catalogo(forms.ModelChoiceField):
@@ -68,10 +82,8 @@ class PartidaAltaForm(forms.Form):
     tipo_unidad = CampoTextoSAP(label="Tipo de Unidad")
     marca = CampoTextoSAP(label="Marca de la unidad")
     version = CampoTextoSAP(label="Versión de la Unidad")
-    anio_modelo = forms.IntegerField(
-        required=False, min_value=1900, max_value=2100, label="Año modelo",
-        error_messages={"invalid": "Debe tener 4 dígitos.", "min_value": "Año no válido.", "max_value": "Año no válido."},
-    )
+    # Un año o un rango (Dave, 10-dic-2026): "2024" o "2021-2026".
+    anio_modelo = CampoAnioModelo(label="Año modelo")
     compatibilidad = CampoTextoSAP(label="Compatibilidad entre unidades")
     # Editable desde el 28-nov-2026 (pedido de Dave). Si se deja vacío, el servidor pone
     # el almacén predeterminado del Centro.

@@ -38,7 +38,7 @@
       <tr class="wd-filtros">
         {% for c in columnas %}<th>
           {% if c.filtra %}
-            <input name="{{ c.nombre }}" placeholder=" " value="{{ c.valor }}" form="filtros" aria-label="Filtrar {{ c.titulo }}"{% if c.nombre == "anio" %} inputmode="numeric"{% endif %}{% if c.nombre == "status" or c.nombre == "borrado" %} title="Escribe LIBRE para ver los vacíos"{% endif %}>
+            <input name="{{ c.nombre }}" placeholder=" " value="{{ c.valor }}" form="filtros" aria-label="Filtrar {{ c.titulo }}"{% if c.nombre == "status" or c.nombre == "borrado" %} title="Escribe LIBRE para ver los vacíos"{% endif %}>
           {% endif %}
         </th>{% endfor %}
       </tr>

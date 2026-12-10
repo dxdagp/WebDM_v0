@@ -16,11 +16,10 @@ importar el flujo, mientras que cada flujo guarda solo sus propios campos.
 """
 
 from django.conf import settings
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 
-from catalogo_sap.models import validar_codigo_sap
+from catalogo_sap.models import AnioModeloField, validar_codigo_sap
 
 
 class Flujo(models.TextChoices):
@@ -129,9 +128,7 @@ class DetalleAlta(models.Model):
     tipo_unidad = models.CharField("tipo de unidad", max_length=40, blank=True)
     marca = models.CharField("marca de la unidad", max_length=40, blank=True)
     version = models.CharField("versión de la unidad", max_length=40, blank=True)
-    anio_modelo = models.PositiveSmallIntegerField(
-        "año modelo", null=True, blank=True, validators=[MinValueValidator(1900), MaxValueValidator(2100)]
-    )
+    anio_modelo = AnioModeloField("año modelo")  # "2024" o "2021-2026" (texto desde el 10-dic-2026)
     compatibilidad = models.CharField("compatibilidad entre unidades", max_length=40, blank=True)
     umb = models.ForeignKey("catalogos.UMB", on_delete=models.PROTECT, null=True, blank=True, verbose_name="UMB")
     grupo_articulos = models.ForeignKey("catalogos.GrupoArticulos", on_delete=models.PROTECT, null=True, blank=True)

@@ -18,7 +18,7 @@ Solo DM y ADMIN. Lo que definió Dave:
           Petición de borrado: X = marcar,    LIBRE = quitar. Es del material (no usa Centro).
       Se escribe LIBRE porque la celda vacía significa "no se toca" (igual que el filtro del catálogo).
 
-Las reglas de cada dato (catálogos, 40 caracteres, año de 4 dígitos, mayúsculas sin acentos con Ñ)
+Las reglas de cada dato (catálogos, 40 caracteres, año de 4 dígitos o rango 2021-2026, mayúsculas sin acentos con Ñ)
 son las mismas de MOD_ZRA / MOD_ZSA: se reutilizan de solicitudes/modificacion.py.
 """
 
@@ -237,7 +237,7 @@ def aplicar(resultado, usuario):
     """Escribe los cambios en el catálogo y en el historial. Todo o nada (una transacción).
 
     SQL, por cada material o material-Centro que cambia (un UPDATE con todas sus columnas):
-        UPDATE catalogo_sap_materialsap SET marca = 'NISSAN', anio_modelo = 2024 WHERE id = 15;
+        UPDATE catalogo_sap_materialsap SET marca = 'NISSAN', anio_modelo = '2021-2026' WHERE id = 15;
         UPDATE catalogo_sap_materialcentro SET almacen = 'RC02' WHERE id = 40;
     y al final UN solo INSERT con muchos VALUES en catalogo_sap_historialmaterial (bulk_create).
     """
@@ -247,7 +247,7 @@ def aplicar(resultado, usuario):
     for cambio in resultado.cambios:
         attr = atributo(cambio.campo)
         antes = getattr(cambio.destino, attr)
-        setattr(cambio.destino, attr, int(cambio.nuevo) if cambio.campo == C.ANIO_MODELO else cambio.nuevo)
+        setattr(cambio.destino, attr, cambio.nuevo)
         por_objeto.setdefault(id(cambio.destino), (cambio.destino, set()))[1].add(attr)
         tipo = HistorialMaterial.Tipo.STATUS if cambio.campo in EXTRA else HistorialMaterial.Tipo.MODIFICACION
         historial.append(HistorialMaterial(
