@@ -8,6 +8,7 @@ qué código tienen y en qué Centros existen. Se llena de dos formas:
 """
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q
@@ -18,6 +19,36 @@ from django.utils import timezone
 # - La CheckConstraint de abajo impide que entre basura aunque alguien
 #   inserte directo en la base (nivel PostgreSQL).
 validar_codigo_sap = RegexValidator(r"^\d{6}$", "El Código SAP debe tener exactamente 6 dígitos.")
+
+
+class AnioModeloField(models.CharField):
+    """Año modelo de la unidad: un año ("2024") o un rango ("2021-2026"). Pedido de Dave, 10-dic-2026.
+
+    Antes era un número (PositiveSmallIntegerField). Ahora es texto de 9 caracteres porque un
+    rango no cabe en un número. En la base es un varchar(9) NOT NULL; vacío = "".
+
+    to_python normaliza ("2021 - 2026" -> "2021-2026") y valida (4 dígitos, 1900-2100, inicio <= fin).
+    Django lo llama en full_clean(), así que aplica también en Administración (admin de Django).
+    """
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("max_length", 9)
+        kwargs.setdefault("blank", True)
+        kwargs.setdefault("default", "")
+        super().__init__(*args, **kwargs)
+
+    def to_python(self, value):
+        from solicitudes.normalizar import anio_modelo  # módulo sin modelos: no hay importación circular
+
+        valor, error = anio_modelo(super().to_python(value))
+        if error:
+            raise ValidationError(error, code="anio_modelo")
+        return valor
+
+    def formfield(self, **kwargs):
+        # En Administración la caja acepta 11 caracteres para poder escribir "2021 - 2026";
+        # to_python lo deja en "2021-2026" (9) antes de guardar.
+        return super().formfield(**{"max_length": 11, **kwargs})
 
 
 class MaterialSAP(models.Model):
@@ -41,7 +72,7 @@ class MaterialSAP(models.Model):
     tipo_unidad = models.CharField("tipo de unidad", max_length=40, blank=True)
     marca = models.CharField("marca de la unidad", max_length=40, blank=True)
     version = models.CharField("versión de la unidad", max_length=40, blank=True)
-    anio_modelo = models.PositiveSmallIntegerField("año modelo", null=True, blank=True)
+    anio_modelo = AnioModeloField("año modelo")  # "2024" o "2021-2026" (texto desde el 10-dic-2026)
     compatibilidad = models.CharField("compatibilidad entre unidades", max_length=40, blank=True)
     # Petición de borrado (Dave, 30-nov-2026): X = marcado para borrado, vacío = no. Es del MATERIAL (todos sus
     # Centros). Llega al importar el TXT y solo ADMIN la cambia en la ficha del material. Sin flujo; servicios no la usan.

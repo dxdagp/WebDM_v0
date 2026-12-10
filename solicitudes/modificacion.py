@@ -33,7 +33,7 @@ from catalogos.models import Almacen, GrupoArticulos, GrupoCompras
 from .folios import siguiente_folio
 from .forms import LIMITE
 from .models import DetalleModificacion, Evento, Flujo, Partida, Solicitud
-from .normalizar import texto_sap
+from .normalizar import anio_modelo, texto_sap
 
 E = Partida.Estado
 C = DetalleModificacion.Campo
@@ -132,9 +132,8 @@ def normalizar(campo, texto, centro, c):
     if not texto or not campo:
         return texto, None
     if campo == C.ANIO_MODELO:
-        if not (len(texto) == 4 and texto.isdigit() and 1900 <= int(texto) <= 2100):
-            return texto, "El año debe tener 4 dígitos (1900 a 2100)."
-        return texto, None
+        # Un año o un rango "2021-2026" (Dave, 10-dic-2026). Ver normalizar.anio_modelo.
+        return anio_modelo(texto)
     if campo == C.UBICACION:
         # Texto libre (2-dic-2026): sin catálogo; solo mayúsculas, sin acentos y máximo 20.
         valor = texto_sap(texto)
@@ -464,7 +463,7 @@ def finalizar_partidas(usuario, partidas):
             destino = d.material
         atributo = ATRIBUTO[d.campo]
         antes = getattr(destino, atributo)
-        setattr(destino, atributo, int(d.valor_nuevo) if d.campo == C.ANIO_MODELO else d.valor_nuevo)
+        setattr(destino, atributo, d.valor_nuevo)
         destino.save(update_fields=[atributo])
         historial.modificacion_webdm(d.material, usuario, p, C(d.campo).label, "" if antes is None else str(antes), d.valor_nuevo)
         anterior = p.estado

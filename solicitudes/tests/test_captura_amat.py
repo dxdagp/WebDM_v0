@@ -74,7 +74,7 @@ class CapturaAmatTests(BaseCaptura):
 
     def test_valor_invalido_no_se_guarda_ni_en_borrador(self):
         respuesta = self.post("guardar", self.fila(anio_modelo="20A4"))
-        self.assertContains(respuesta, "Debe tener 4 dígitos")
+        self.assertContains(respuesta, "un rango (2021-2026)")
         self.assertFalse(Solicitud.objects.exists())
 
     def test_ubicacion_es_texto_libre(self):

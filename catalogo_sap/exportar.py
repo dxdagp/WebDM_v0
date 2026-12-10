@@ -41,7 +41,7 @@ def _valor(nombre, r, servicio):
     del_material = {"codigo": m.codigo, "tipo": m.tipo_material, "descripcion": m.descripcion, "umb": m.umb,
                     "grupo_articulos": m.grupo_articulos, "ubicacion": m.ubicacion, "no_parte": m.no_parte_original,
                     "tipo_unidad": m.tipo_unidad, "marca": m.marca, "version": m.version,
-                    "anio": m.anio_modelo if m.anio_modelo is not None else "", "compatibilidad": m.compatibilidad, "borrado": m.peticion_borrado,
+                    "anio": m.anio_modelo, "compatibilidad": m.compatibilidad, "borrado": m.peticion_borrado,
                     "origen": _origen(m)}
     return del_material[nombre]
 
@@ -93,7 +93,7 @@ def respuesta(formato, queryset, columnas, servicio, catalogo):
         encabezado.append(celda)
     hoja.append(encabezado)
     for fila in filas:
-        # Todo como texto (el año como número): así Excel no le quita ceros a un código o No. Parte.
+        # Todo como texto (también el año modelo, que puede ser rango 2021-2026): así Excel no le quita ceros a un código o No. Parte.
         hoja.append(fila)
     salida = io.BytesIO()
     libro.save(salida)

@@ -59,7 +59,7 @@ class AplicarTests(Base):
         ))
         self.assertContains(r, "<strong>5</strong> cambio(s) aplicado(s)")
         self.m1.refresh_from_db()
-        self.assertEqual((self.m1.descripcion, self.m1.marca, self.m1.anio_modelo), ("BALATA TRASERA", "NISSAN", 2024))
+        self.assertEqual((self.m1.descripcion, self.m1.marca, self.m1.anio_modelo), ("BALATA TRASERA", "NISSAN", "2024"))
         self.assertEqual(MaterialCentro.objects.get(material=self.m1).grupo_compras, "G02")
         h = HistorialMaterial.objects.get(material=self.m1, campo="Marca")
         self.assertEqual((h.tipo, h.folio, h.usuario, h.antes, h.despues), ("MODIFICACION", "MASIVA", self.dm, "FORD", "NISSAN"))
@@ -109,7 +109,7 @@ class ErroresTests(Base):
             ["310002", "", "", "", "", ""],            # sin datos
         ))
         for texto in ["No existe en el catálogo de materiales", "No existe en el catálogo de grupo de artículos",
-                      "Almacén: necesita Centro", "el material no existe en MEIX", "4 dígitos", "ya viene en la línea 2",
+                      "Almacén: necesita Centro", "el material no existe en MEIX", "un rango (2021-2026)", "ya viene en la línea 2",
                       "No trae ningún dato", "No se aplicó nada: 7 error(es)"]:
             self.assertContains(r, texto)
         self.m1.refresh_from_db()
