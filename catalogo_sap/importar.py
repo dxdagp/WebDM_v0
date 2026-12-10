@@ -39,6 +39,7 @@ import csv
 import io
 from dataclasses import dataclass, field
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 
 from catalogos.models import UMB, Almacen, CategoriaValoracion, Centro, GrupoArticulos, GrupoCompras, TipoMaterial
@@ -59,6 +60,11 @@ COLUMNAS = {
         "opcionales": [],
     },
 }
+if not settings.MOSTRAR_NO_PARTE:
+    # No. Parte Original inactivo (Dave, 10-dic-2026): si el archivo trae la columna se ignora,
+    # igual que cualquier columna desconocida, y los materiales nuevos quedan con el campo vacío.
+    COLUMNAS["MATERIALES"]["opcionales"].remove("NO_PARTE_ORIGINAL")
+
 LARGO_MAXIMO = {"TIPO_MATERIAL": 10, "UMB": 10, "GRUPO_COMPRAS": 20, "GRUPO_ARTICULOS": 20,
                 "CATEGORIA_VALORACION": 20, "CEBE": 20, "ALMACEN": 20}
 TIPOS_SOLO_SERVICIO = {"ZSA"}

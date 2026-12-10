@@ -170,14 +170,23 @@ class EnvioFase4Tests(BaseCaptura):
         self.assertEqual(p10_despues.alta.descripcion, "FILTRO DE ACEITE")
         self.assertEqual(ImagenPartida.objects.count(), 1)  # la de la 20 se fue con ella
 
-    def test_duplicado_exacto_bloquea_el_envio(self):
+    def test_sin_no_parte_la_misma_descripcion_solo_advierte(self):
+        # No. Parte inactivo (settings.MOSTRAR_NO_PARTE = False, 10-dic-2026): el DUPLICADO exacto
+        # pedía descripción Y No. Parte iguales; sin No. Parte, la misma descripción solo advierte.
         MaterialSAP.objects.create(codigo="100200", descripcion="FILTRO DE AIRE", no_parte_original="ABC-123",
                                    umb="PZA", tipo_material="ZRA", origen="IMPORT", creado_por=self.sol)
         solicitud = self.borrador_con_imagenes(self.fila())
         r = self.post("enviar", self.fila(), solicitud=solicitud)
-        self.assertContains(r, "ya existe el código 100200")
         solicitud.refresh_from_db()
-        self.assertIsNone(solicitud.folio)
+        self.assertIsNotNone(solicitud.folio)
+        self.assertEqual(solicitud.partidas.get().alta.no_parte_original, "")  # lo que mandó el navegador se ignora
+        avisos = [str(m) for m in r.wsgi_request._messages]
+        self.assertTrue(any("100200" in a for a in avisos))
+
+    def test_no_parte_opcional_e_invisible(self):
+        r = self.client.get(reverse("solicitudes:nueva_amat"))
+        self.assertNotContains(r, "No. Parte Original")
+        self.assertNotContains(r, "no_parte_original")
 
     def test_advertencia_no_bloquea(self):
         MaterialSAP.objects.create(codigo="100201", descripcion="FILTRO DE AIRE", no_parte_original="OTRO-1",
@@ -187,7 +196,7 @@ class EnvioFase4Tests(BaseCaptura):
         solicitud.refresh_from_db()
         self.assertIsNotNone(solicitud.folio)
         avisos = [str(m) for m in r.wsgi_request._messages]
-        self.assertTrue(any("Misma descripción con otro No. Parte" in a for a in avisos))
+        self.assertTrue(any("Misma descripción." in a for a in avisos))
 
 
 class ImagenesDesdeLaCapturaTests(BaseCaptura):

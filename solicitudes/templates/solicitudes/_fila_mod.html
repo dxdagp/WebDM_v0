@@ -3,7 +3,6 @@
   {% include "solicitudes/_celda.html" with campo=form.numero clase="auto" %}
   <td class="auto" data-auto="descripcion">{{ form.material.descripcion|default:"—" }}</td>
   {% include "solicitudes/_celda.html" with campo=form.codigo_sap %}
-  {% if form.centro %}{% include "solicitudes/_celda.html" with campo=form.centro %}{% endif %}
   {% include "solicitudes/_celda.html" with campo=form.campo %}
   <td class="auto" data-auto="actual">{{ form.valor_actual|default:"—" }}</td>
   {% include "solicitudes/_celda.html" with campo=form.valor_nuevo %}

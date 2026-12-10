@@ -10,7 +10,7 @@
   {% include "solicitudes/_celda.html" with campo=form.grupo_articulos %}
   {% include "solicitudes/_celda.html" with campo=form.categoria_valoracion %}
   {% include "solicitudes/_celda.html" with campo=form.ubicacion %}
-  {% include "solicitudes/_celda.html" with campo=form.no_parte_original %}
+  {% if MOSTRAR_NO_PARTE %}{% include "solicitudes/_celda.html" with campo=form.no_parte_original %}{% endif %}
   {% include "solicitudes/_celda.html" with campo=form.tipo_unidad %}
   {% include "solicitudes/_celda.html" with campo=form.marca %}
   {% include "solicitudes/_celda.html" with campo=form.version %}

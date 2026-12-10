@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 
 from . import historial
@@ -104,6 +105,11 @@ class MaterialCatalogoAdmin(CatalogoAdminBase):
     generales = ("codigo", "descripcion", "tipo_material", "umb", "grupo_articulos", "peticion_borrado")
     # Columna derecha (Dave, 1-dic-2026): No. parte arriba y Ubicación debajo de Año modelo.
     unidad = ("no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo", "ubicacion", "compatibilidad")
+    if not settings.MOSTRAR_NO_PARTE:
+        # Inactivo (Dave, 10-dic-2026): fuera de la ficha y de la búsqueda. Al guardar la ficha
+        # el campo no viaja en el formulario, así que lo que tenga en la base se conserva.
+        search_fields = ("codigo", "descripcion")
+        unidad = unidad[1:]
     inlines = [MaterialCentroInline, HistorialInline]
 
 

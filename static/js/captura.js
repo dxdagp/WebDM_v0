@@ -30,6 +30,8 @@
     "centro", "descripcion", "umb", "grupo_compras", "grupo_articulos", "categoria_valoracion", "ubicacion",
     "no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo", "compatibilidad", "almacen",
   ];
+  // No. Parte Original inactivo (settings.MOSTRAR_NO_PARTE, 10-dic-2026): no hay columna, el pegado la salta.
+  if (!datos.mostrarNoParte) COLUMNAS.splice(COLUMNAS.indexOf("no_parte_original"), 1);
 
   function filas() { return Array.prototype.slice.call(cuerpo.querySelectorAll("tr.wd-fila")); }
   function campo(fila, nombre) { return fila.querySelector('[name$="-' + nombre + '"]'); }

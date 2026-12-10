@@ -1,16 +1,17 @@
 /*
  * Tabla tipo Excel de MOD_ZRA / MOD_ZSA (modificación de materiales o servicios).
  *
- * Un renglón = un dato de un material:  Material | Centro | Dato | Valor nuevo
+ * Un renglón = un dato de un material:  Material | Dato | Valor nuevo
+ * (sin Centro desde el 10-dic-2026, pedido de Dave: todos los datos son del material).
  *
  * Lo que hace en el navegador (ayuda visual; el servidor vuelve a validar todo):
  *   1. Al escribir el Material, trae su descripción y los valores actuales de cada dato.
- *   2. Al elegir el Dato (y el Centro, si el dato es por Centro), muestra el valor actual
- *      y sugiere valores del catálogo (grupo de artículos, almacén, grupo de compras).
- *      La ubicación es texto libre: no tiene lista.
+ *   2. Al elegir el Dato, muestra el valor actual y sugiere valores del catálogo
+ *      (grupo de artículos). La ubicación es texto libre: no tiene lista.
  *   3. Pegado desde Excel, de dos formas:
- *      a) Material, Centro, Dato, Valor nuevo (un dato por renglón, como la tabla).
- *      b) Con encabezados: Material, Centro y una columna por dato ("Marca", "Año Modelo"…).
+ *      a) Material, Dato, Valor nuevo (un dato por renglón, como la tabla).
+ *      b) Con encabezados: Material y una columna por dato ("Marca", "Año Modelo"…).
+ *         Una columna "Centro" que venga en lo pegado se ignora.
  *         Pedido de Dave: cada renglón se separa en un renglón por cada dato con valor.
  */
 (function () {
@@ -25,15 +26,13 @@
   var materiales = {}; // código -> respuesta del servidor
   var pedidos = {};    // código -> promesa de esa respuesta (se pide una sola vez por código)
 
-  var COLUMNAS = datos.servicio ? ["codigo_sap", "campo", "valor_nuevo"] : ["codigo_sap", "centro", "campo", "valor_nuevo"];
-  var porCentro = {};
-  datos.campos.forEach(function (c) { porCentro[c.valor] = c.porCentro; });
+  var COLUMNAS = ["codigo_sap", "campo", "valor_nuevo"];
 
   function filas() { return Array.prototype.slice.call(cuerpo.querySelectorAll("tr.wd-fila")); }
   function campo(fila, nombre) { return fila.querySelector('[name$="-' + nombre + '"]'); }
   function normal(texto) { return (texto || "").normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toUpperCase(); }
 
-  // ---- Listas de sugerencias (datalist) por dato y Centro ----------------------------
+  // ---- Listas de sugerencias (datalist) por dato ----------------------------
   function lista(id, valores) {
     var dl = document.getElementById(id);
     if (!dl) {
@@ -45,10 +44,9 @@
     return id;
   }
   function sugerencias(fila) {
-    var dato = campo(fila, "campo").value, centro = campo(fila, "centro") ? campo(fila, "centro").value : "";
+    var dato = campo(fila, "campo").value;
     var nuevo = campo(fila, "valor_nuevo");
     if (datos.catalogos[dato]) nuevo.setAttribute("list", lista("dl-" + dato, datos.catalogos[dato]));
-    else if (datos.porCentro[dato] && centro) nuevo.setAttribute("list", lista("dl-" + dato + "-" + centro, datos.porCentro[dato][centro]));
     else nuevo.removeAttribute("list");
   }
 
@@ -58,18 +56,9 @@
     var m = materiales[codigo];
     var dato = campo(fila, "campo").value;
     var celda = fila.querySelector('[data-auto="actual"]');
-    var centroSel = campo(fila, "centro");
-    if (centroSel) {
-      // El Centro solo aplica a los datos por Centro: en los demás se deshabilita y se vacía.
-      var aplica = !dato || porCentro[dato];
-      centroSel.disabled = !aplica;
-      if (!aplica) centroSel.value = "";
-    }
     sugerencias(fila);
     if (!m || !m.existe || !dato) { celda.textContent = "—"; return; }
-    var valor = porCentro[dato] ? ((m.porCentro[centroSel && centroSel.value] || {})[dato]) : m.valores[dato];
-    if (porCentro[dato] && centroSel && centroSel.value && !m.porCentro[centroSel.value]) { celda.textContent = "No existe en ese Centro"; return; }
-    celda.textContent = valor || (porCentro[dato] && !(centroSel && centroSel.value) ? "Elige el Centro" : "(vacío)");
+    celda.textContent = m.valores[dato] || "(vacío)";
   }
   function consultarMaterial(fila) {
     var codigo = campo(fila, "codigo_sap").value.trim();
@@ -114,11 +103,9 @@
     var hallado = datos.campos.filter(function (c) { return c.valor === buscado || normal(c.texto) === buscado; })[0];
     return hallado ? hallado.valor : null;
   }
-  function centroDe(texto) { return datos.centros[normal(texto)] || ""; }
 
   function llenar(fila, valores) {
     campo(fila, "codigo_sap").value = valores.codigo || "";
-    if (campo(fila, "centro")) campo(fila, "centro").value = valores.centro || "";
     campo(fila, "campo").value = valores.dato || "";
     campo(fila, "valor_nuevo").value = valores.nuevo || "";
     if (valores.dato === null) campo(fila, "campo").closest("td").classList.add("con-error");
@@ -138,11 +125,10 @@
     var encabezado = renglones[0];
     var columnasDato = encabezado.map(datoDe);
     if (columnasDato.filter(Boolean).length >= 1 && !/^\d{6}$/.test((encabezado[0] || "").trim())) {
-      var iCentro = encabezado.map(normal).indexOf("CENTRO");
       renglones.slice(1).forEach(function (r) {
         columnasDato.forEach(function (dato, j) {
           var valor = (r[j] || "").trim();
-          if (dato && valor) nuevos.push({ codigo: (r[0] || "").trim(), centro: porCentro[dato] && iCentro >= 0 ? centroDe(r[iCentro]) : "", dato: dato, nuevo: valor });
+          if (dato && valor) nuevos.push({ codigo: (r[0] || "").trim(), dato: dato, nuevo: valor });
         });
       });
     } else {
@@ -151,7 +137,7 @@
       renglones.forEach(function (r) {
         var v = {};
         r.forEach(function (valor, j) { v[COLUMNAS[inicial + j]] = (valor || "").trim(); });
-        nuevos.push({ codigo: v.codigo_sap, centro: v.centro ? centroDe(v.centro) : "", dato: v.campo ? datoDe(v.campo) : "", nuevo: v.valor_nuevo });
+        nuevos.push({ codigo: v.codigo_sap, dato: v.campo ? datoDe(v.campo) : "", nuevo: v.valor_nuevo });
       });
     }
     var disponibles = libres();
@@ -164,8 +150,6 @@
   window.addEventListener("beforeunload", function (e) { if (hayCambios) { e.preventDefault(); e.returnValue = ""; } });
   form.addEventListener("submit", function () {
     hayCambios = false;
-    // Un <select disabled> no se envía: se habilita al guardar para que el servidor reciba el vacío.
-    form.querySelectorAll("select:disabled").forEach(function (s) { s.disabled = false; });
   });
 
   cuerpo.addEventListener("paste", pegar);
@@ -175,7 +159,7 @@
     var fila = e.target.closest("tr.wd-fila");
     var nombre = e.target.name.split("-").pop();
     if (nombre === "codigo_sap") consultarMaterial(fila);
-    else if (nombre === "campo" || nombre === "centro") mostrarActual(fila);
+    else if (nombre === "campo") mostrarActual(fila);
   });
   cuerpo.addEventListener("click", function (e) {
     if (e.target.matches("[data-quitar]")) { quitarFila(e.target.closest("tr.wd-fila")); hayCambios = true; }

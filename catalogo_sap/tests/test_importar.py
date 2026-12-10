@@ -315,11 +315,12 @@ class CatalogoCompletoTests(TestCase):
         self.assertEqual(codigos(), ["100001", "200002"])
         self.assertEqual(codigos(marca="marc"), ["100001"])
         self.assertEqual(codigos(anio="2024"), ["100001"])
-        self.assertEqual(codigos(no_parte="bd"), ["200002"])
+        self.assertEqual(codigos(no_parte="bd"), ["100001", "200002"])  # No. Parte inactivo: sin filtro (10-dic-2026)
         self.assertEqual(codigos(origen="IMPORT", centro="meix"), ["200002"])
         self.assertEqual(codigos(anio="abc"), ["100001", "200002"])  # basura: se ignora
         r = self.client.get(url)
         self.assertNotContains(r, 'name="almacen"')  # Almacén y UMB no se filtran
+        self.assertNotContains(r, "No. Parte")
         self.assertNotContains(r, 'name="umb"')
         self.assertNotContains(r, 'name="grupo_compras"')  # ni Grupo de compras ni CeBe (Dave)
         self.assertNotContains(r, 'name="cebe"')

@@ -22,7 +22,7 @@
         <dt class="col-5">UMB</dt><dd class="col-7">{{ m.umb|default:"—" }}</dd>
         <dt class="col-5">Grupo de artículos</dt><dd class="col-7">{{ m.grupo_articulos|default:"—" }}</dd>
         <dt class="col-5">Ubicación de la refacción</dt><dd class="col-7">{{ m.ubicacion|default:"—" }}</dd>
-        <dt class="col-5">No. Parte Original</dt><dd class="col-7">{{ m.no_parte_original|default:"—" }}</dd>
+        {% if MOSTRAR_NO_PARTE %}<dt class="col-5">No. Parte Original</dt><dd class="col-7">{{ m.no_parte_original|default:"—" }}</dd>{% endif %}
         <dt class="col-5">Tipo de unidad</dt><dd class="col-7">{{ m.tipo_unidad|default:"—" }}</dd>
         <dt class="col-5">Marca de la unidad</dt><dd class="col-7">{{ m.marca|default:"—" }}</dd>
         <dt class="col-5">Versión</dt><dd class="col-7">{{ m.version|default:"—" }}</dd>

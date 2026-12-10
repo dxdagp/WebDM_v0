@@ -1,5 +1,6 @@
 """Pantallas del Catálogo SAP: consulta (todos) e importación del TXT (ADMIN y DM)."""
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -60,6 +61,10 @@ COLUMNAS_MATERIALES = [
 # para buscar los renglones con Status o Petición de borrado VACÍOS se escribe LIBRE (igual que en la
 # modificación masiva). Estos son los filtros que entienden esa palabra: (parámetro GET -> campo exacto).
 FILTROS_LIBRE = {"status": "status", "borrado": "material__peticion_borrado"}
+
+if not settings.MOSTRAR_NO_PARTE:
+    # No. Parte Original inactivo (Dave, 10-dic-2026): sin columna, sin filtro y fuera del Exportar.
+    COLUMNAS_MATERIALES = [c for c in COLUMNAS_MATERIALES if c[0] != "no_parte"]
 
 # Servicios: mismo formato que materiales (pedido de Dave), un renglón por código y sin Centro.
 COLUMNAS_SERVICIOS = [
