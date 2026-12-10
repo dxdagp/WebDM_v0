@@ -44,9 +44,11 @@ class Catalogo(forms.ModelChoiceField):
 # Es también el orden del pegado desde Excel (static/js/captura.js, COLUMNAS).
 # Tipo de Material y CeBe son automáticos: no se capturan ni se pegan.
 # La ubicación de la refacción es opcional desde el 2-dic-2026 (pedido de Dave): puede ir vacía.
+# El No. Parte Original es opcional desde el 10-dic-2026 (pedido de Dave) y, mientras
+# settings.MOSTRAR_NO_PARTE sea False, ni siquiera se muestra.
 CAMPOS_OBLIGATORIOS_ENVIO = [
     "centro", "descripcion", "umb", "grupo_compras", "grupo_articulos", "categoria_valoracion",
-    "no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo",
+    "tipo_unidad", "marca", "version", "anio_modelo",
 ]
 
 
@@ -84,6 +86,10 @@ class PartidaAltaForm(forms.Form):
         super().__init__(*args, **kwargs)
         # Un usuario solo puede capturar en sus Centros autorizados (Revisión 3, sección 5).
         self.fields["centro"].queryset = centros if centros is not None else Centro.objects.none()
+        if not settings.MOSTRAR_NO_PARTE:
+            # Inactivo (Dave, 10-dic-2026): sin el campo, el formulario ni lo dibuja ni lo lee, y al
+            # guardar no se toca lo que la partida ya tuviera (ver servicios.CAMPOS_DETALLE).
+            del self.fields["no_parte_original"]
         self.compartido = compartido
         # En una tabla, los catálogos se consultan una vez para todos los renglones (compartido
         # viene del formset). Una ficha suelta usa su propio diccionario.

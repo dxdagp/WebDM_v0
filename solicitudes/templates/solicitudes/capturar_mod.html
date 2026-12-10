@@ -38,8 +38,7 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <span class="text-secondary">
       Un renglón por dato a cambiar. Escribe el {% if servicio %}Servicio{% else %}Material{% endif %}, elige el Dato y escribe el Valor nuevo; WebDM muestra el valor actual.
-      {% if not servicio %}Grupo de compras, Almacén y CeBe piden Centro; los demás datos son generales.{% endif %}
-      Puedes pegar desde Excel: {% if servicio %}Servicio, Dato, Valor nuevo{% else %}Material, Centro, Dato, Valor nuevo{% endif %}; o un renglón por material con encabezados ({% if servicio %}Servicio{% else %}Material, Centro{% endif %} y una columna por dato), y se separa en un renglón por dato.
+      Puedes pegar desde Excel: {% if servicio %}Servicio{% else %}Material{% endif %}, Dato, Valor nuevo; o un renglón por material con encabezados ({% if servicio %}Servicio{% else %}Material{% endif %} y una columna por dato), y se separa en un renglón por dato.
     </span>
     {% if not correccion %}<button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar partida</button>{% endif %}
   </div>
@@ -49,7 +48,7 @@
       <thead>
         <tr>
           <th class="auto">Partida</th><th class="auto">Descripción</th><th>{% if servicio %}Servicio{% else %}Material{% endif %}</th>
-          {% if not servicio %}<th>Centro</th>{% endif %}<th>Dato</th><th class="auto">Valor actual</th><th>Valor nuevo</th>
+          <th>Dato</th><th class="auto">Valor actual</th><th>Valor nuevo</th>
           <th class="auto">Estado</th>{% if not correccion %}<th class="auto">Acción</th>{% endif %}
         </tr>
       </thead>

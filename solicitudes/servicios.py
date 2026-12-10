@@ -5,6 +5,7 @@ deciden qué pantalla mostrar; aquí vive lo que dice la Revisión 3. Así se
 puede probar sin navegador y reutilizar desde otras pantallas.
 """
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -19,6 +20,10 @@ CAMPOS_DETALLE = [
     "descripcion", "umb", "grupo_compras", "grupo_articulos", "categoria_valoracion", "ubicacion",
     "no_parte_original", "tipo_unidad", "marca", "version", "anio_modelo", "compatibilidad", "almacen",
 ]
+if not settings.MOSTRAR_NO_PARTE:
+    # Inactivo (Dave, 10-dic-2026): no se captura, así que tampoco se copia ni se compara al guardar.
+    # La columna sigue en la base con lo que ya tuviera.
+    CAMPOS_DETALLE.remove("no_parte_original")
 
 
 def almacen_predeterminado(centro, memo=None):

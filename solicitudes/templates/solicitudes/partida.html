@@ -50,7 +50,7 @@
             <div class="wd-campo"><span class="form-label">Grupo de artículos</span><div class="wd-valor">{{ a.grupo_articulos|default:"—" }}</div></div>
             <div class="wd-campo"><span class="form-label">Categoría de valoración</span><div class="wd-valor">{{ a.categoria_valoracion|default:"—" }}</div></div>
             <div class="wd-campo"><span class="form-label">Ubicación de la refacción</span><div class="wd-valor">{{ a.ubicacion|default:"—" }}</div></div>
-            <div class="wd-campo"><span class="form-label">No. Parte Original</span><div class="wd-valor">{{ a.no_parte_original|default:"—" }}</div></div>
+            {% if MOSTRAR_NO_PARTE %}<div class="wd-campo"><span class="form-label">No. Parte Original</span><div class="wd-valor">{{ a.no_parte_original|default:"—" }}</div></div>{% endif %}
             <div class="wd-campo"><span class="form-label">Tipo de Unidad</span><div class="wd-valor">{{ a.tipo_unidad|default:"—" }}</div></div>
             <div class="wd-campo"><span class="form-label">Marca de la unidad</span><div class="wd-valor">{{ a.marca|default:"—" }}</div></div>
             <div class="wd-campo"><span class="form-label">Versión de la Unidad</span><div class="wd-valor">{{ a.version|default:"—" }}</div></div>
@@ -137,12 +137,12 @@
       {% if coincidencias %}
         <div class="wd-tabla-caja">
           <table class="table table-sm mb-0 align-middle">
-            <thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th><th>No. Parte</th><th>UMB</th><th>Motivo</th></tr></thead>
+            <thead><tr><th>Tipo</th><th>Código</th><th>Descripción</th>{% if MOSTRAR_NO_PARTE %}<th>No. Parte</th>{% endif %}<th>UMB</th><th>Motivo</th></tr></thead>
             <tbody>
             {% for c in coincidencias %}
               <tr class="{% if c.bloquea %}table-danger{% elif c.tipo == 'ADVERTENCIA' %}table-warning{% endif %}">
                 <td>{{ c.tipo }}</td><td>{{ c.codigo }}</td><td class="wd-libre">{{ c.descripcion }}</td>
-                <td>{{ c.no_parte|default:"—" }}</td><td>{{ c.umb|default:"—" }}</td><td class="small wd-libre">{{ c.motivo }}</td>
+                {% if MOSTRAR_NO_PARTE %}<td>{{ c.no_parte|default:"—" }}</td>{% endif %}<td>{{ c.umb|default:"—" }}</td><td class="small wd-libre">{{ c.motivo }}</td>
               </tr>
             {% endfor %}
             </tbody>

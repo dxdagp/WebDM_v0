@@ -108,7 +108,7 @@
             <th>Tipo</th><th>Descripción</th><th>UMB</th><th>Grupo de artículos</th><th>Código SAP</th>
           {% elif f == "MOD_ZRA" or f == "MOD_ZSA" %}
             <th>{% if f == "MOD_ZSA" %}Servicio{% else %}Material{% endif %}</th><th>Descripción</th>
-            {% if f == "MOD_ZRA" %}<th>Centro</th>{% endif %}<th>Dato</th><th>Valor actual</th><th>Valor nuevo</th>
+            <th>Dato</th><th>Valor actual</th><th>Valor nuevo</th>
           {% else %}
             {# AMAT: solo estas columnas y en este orden (Dave, 2-dic-2026). Lo demás está en la ficha de la partida. #}
             <th>Tipo de Material</th><th>Centro</th><th>Descripción técnica</th><th>UMB</th><th>Grupo de artículos</th>
@@ -137,7 +137,6 @@
             {% include "solicitudes/_celda_codigo.html" with actual=s.codigo_sap %}
           {% endwith %}{% elif f == "MOD_ZRA" or f == "MOD_ZSA" %}{% with m=p.modificacion %}
             <td>{{ m.codigo_sap|default:"—" }}</td><td>{{ m.material.descripcion|default:"—" }}</td>
-            {% if f == "MOD_ZRA" %}<td>{{ p.centro.codigo|default:"General" }}</td>{% endif %}
             <td>{{ m.get_campo_display|default:"—" }}</td><td>{{ m.valor_actual|default:"(vacío)" }}</td><td>{{ m.valor_nuevo|default:"—" }}</td>
           {% endwith %}{% else %}{% with a=p.alta %}
             <td>{{ a.tipo_material.codigo|default:"—" }}</td><td>{{ p.centro.codigo|default:"—" }}</td>

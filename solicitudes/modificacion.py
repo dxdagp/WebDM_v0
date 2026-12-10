@@ -1,18 +1,20 @@
 """MOD_ZRA y MOD_ZSA: modificación de un material o un servicio que ya existe (fase 4d).
 
-Lo que definió Dave (28-nov-2026):
+Lo que definió Dave (28-nov-2026, con el cambio del 10-dic-2026):
 
-    Captura:  un renglón por Material + Dato:
-              Partida | Descripción (auto) | Material | Centro | Dato | Valor actual (auto) | Valor nuevo | Estado
+    Captura:  un renglón por Material + Dato, SIN Centro (Dave, 10-dic-2026):
+              Partida | Descripción (auto) | Material | Dato | Valor actual (auto) | Valor nuevo | Estado
               Si pegan desde Excel un material con varias columnas de datos, se separa en un renglón por dato.
 
-    Datos generales (sin Centro): descripción, grupo de artículos, ubicación, No. Parte Original,
-              tipo de unidad, marca, versión, año modelo y compatibilidad.
-    Datos por Centro (piden Centro): grupo de compras, almacén y CeBe.
-    Servicios (MOD_ZSA): solo descripción y grupo de artículos, sin Centro.
+    Datos (todos del material, ninguno por Centro): descripción, grupo de artículos, ubicación,
+              tipo de unidad, marca, versión, año modelo y compatibilidad. "No. Parte Original"
+              solo aparece si settings.MOSTRAR_NO_PARTE es True (hoy está inactivo).
+    Grupo de compras, almacén y CeBe dependen del Centro: desde el 10-dic-2026 ya NO se piden en la
+              solicitud; se cambian con la modificación masiva (catalogo_sap/masiva.py), que sí lleva Centro.
+    Servicios (MOD_ZSA): solo descripción y grupo de artículos.
 
-    TXT para SAP: con cabecera y solo los valores nuevos. Un renglón por material (y Centro, si el
-              dato es por Centro); las columnas de lo que no cambia van vacías.
+    TXT para SAP: con cabecera y solo los valores nuevos. Un renglón por material; las columnas de lo
+              que no cambia van vacías.
 
 Flujo igual que AMAT y AMPL: SOL_MAT → VAL_MAT → DM (o VAL_MAT → DM si la crea un validador).
 DM exporta el TXT las veces que quiera, excluye con motivo y, al Finalizar, el valor nuevo
@@ -20,12 +22,13 @@ se escribe en el catálogo de WebDM.
 """
 
 from django import forms
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from catalogo_sap import historial
 from catalogo_sap.models import MaterialCentro, MaterialSAP
-from catalogos.models import Almacen, Centro, GrupoArticulos, GrupoCompras
+from catalogos.models import Almacen, GrupoArticulos, GrupoCompras
 
 from .folios import siguiente_folio
 from .forms import LIMITE
@@ -53,11 +56,18 @@ OBLIGATORIOS_ENVIO = ["codigo_sap", "campo", "valor_nuevo"]
 NOMBRES = {"codigo_sap": "Material", "centro": "Centro", "campo": "Dato", "valor_nuevo": "Valor nuevo"}
 
 
-def campos_de(flujo):
-    """Los datos que se pueden modificar en cada flujo, en el orden de la lista."""
+def campos_de(flujo, masiva=False):
+    """Los datos que se pueden modificar en cada flujo, en el orden de la lista.
+
+    masiva=True es para la modificación masiva de materiales (catalogo_sap/masiva.py): ella sí lleva
+    Centro, así que conserva grupo de compras, almacén y CeBe. La solicitud MOD_ZRA ya no (10-dic-2026).
+    """
+    campos = [c for c in ORDEN if c != C.NO_PARTE or settings.MOSTRAR_NO_PARTE]
     if flujo == Flujo.MOD_ZSA:
-        return [c for c in ORDEN if c in DetalleModificacion.CAMPOS_SERVICIO]
-    return list(ORDEN)
+        return [c for c in campos if c in DetalleModificacion.CAMPOS_SERVICIO]
+    if not masiva:
+        return [c for c in campos if c not in POR_CENTRO]
+    return campos
 
 
 def es_servicio(flujo):
@@ -152,27 +162,22 @@ def normalizar(campo, texto, centro, c):
 class ModificacionForm(forms.Form):
     numero = forms.IntegerField(min_value=1, required=False, label="Partida")
     codigo_sap = forms.CharField(max_length=6, required=False, label="Material")
-    centro = forms.ModelChoiceField(queryset=Centro.objects.none(), required=False, empty_label="", label="Centro")
     campo = forms.ChoiceField(required=False, label="Dato")
     valor_nuevo = forms.CharField(max_length=60, required=False, label="Valor nuevo")
 
     def __init__(self, *args, centros=None, compartido=None, flujo=Flujo.MOD_ZRA, **kwargs):
         super().__init__(*args, **kwargs)
         self.flujo = flujo
-        self.fields["centro"].queryset = centros if centros is not None else Centro.objects.none()
         self.fields["campo"].choices = [("", "")] + [(x.value, x.label) for x in campos_de(flujo)]
         self.fields["codigo_sap"].label = "Servicio" if es_servicio(flujo) else "Material"
-        if es_servicio(flujo):
-            del self.fields["centro"]  # los servicios no tienen Centro
         self.compartido = compartido
         self.material = None
-        self.mc = None
         self.valor_actual = ""
 
     @property
     def vacio(self):
         datos = getattr(self, "cleaned_data", {})
-        return all(datos.get(c) in (None, "") for c in ("codigo_sap", "centro", "campo", "valor_nuevo"))
+        return all(datos.get(c) in (None, "") for c in ("codigo_sap", "campo", "valor_nuevo"))
 
     def clean_codigo_sap(self):
         codigo = self.cleaned_data["codigo_sap"].strip()
@@ -185,32 +190,23 @@ class ModificacionForm(forms.Form):
         c = self.compartido if self.compartido is not None else precargar([datos.get("codigo_sap")], self.flujo)
         if not self.vacio and not datos.get("numero"):
             self.add_error("numero", "Falta el número de partida.")
-        codigo, campo, centro = datos.get("codigo_sap"), datos.get("campo"), datos.get("centro")
+        codigo, campo = datos.get("codigo_sap"), datos.get("campo")
         if codigo:
             self.material = material_de(codigo, self.flujo, c)
             if self.material is None:
                 self.add_error("codigo_sap", f"No existe en el catálogo de {nombre_catalogo(self.flujo)}.")
-        if campo and campo not in POR_CENTRO:
-            datos["centro"] = centro = None  # dato general: el Centro no aplica
-        if campo in POR_CENTRO and centro and self.material:
-            self.mc = material_centro(self.material, centro, c)
-            if self.mc is None:
-                self.add_error("centro", f"El material no existe en {centro.codigo}.")
-        valor, error = normalizar(campo, datos.get("valor_nuevo"), centro, c)
+        valor, error = normalizar(campo, datos.get("valor_nuevo"), None, c)
         datos["valor_nuevo"] = valor
         if error:
             self.add_error("valor_nuevo", error)
-        self.valor_actual = valor_actual(self.material, campo, self.mc)
+        self.valor_actual = valor_actual(self.material, campo)
         if valor and not error and self.material and valor == self.valor_actual:
             self.add_error("valor_nuevo", "Es igual al valor actual.")
         return datos
 
     def faltantes(self):
         datos = self.cleaned_data
-        vacios = [c for c in OBLIGATORIOS_ENVIO if datos.get(c) in (None, "")]
-        if datos.get("campo") in POR_CENTRO and not datos.get("centro"):
-            vacios.append("centro")
-        return vacios
+        return [c for c in OBLIGATORIOS_ENVIO if datos.get(c) in (None, "")]
 
 
 class BaseModificacionFormSet(forms.BaseFormSet):
@@ -220,7 +216,8 @@ class BaseModificacionFormSet(forms.BaseFormSet):
     }
 
     def __init__(self, *args, centros=None, flujo=Flujo.MOD_ZRA, solicitud=None, **kwargs):
-        self.centros, self.flujo, self.solicitud = centros, flujo, solicitud
+        # centros ya no se usa en la tabla (sin Centro desde el 10-dic-2026); se acepta para no cambiar las vistas.
+        self.flujo, self.solicitud = flujo, solicitud
         super().__init__(*args, **kwargs)
 
     @property
@@ -234,14 +231,14 @@ class BaseModificacionFormSet(forms.BaseFormSet):
         return self._compartido
 
     def get_form_kwargs(self, index):
-        return {**super().get_form_kwargs(index), "centros": self.centros, "flujo": self.flujo, "compartido": self.compartido}
+        return {**super().get_form_kwargs(index), "flujo": self.flujo, "compartido": self.compartido}
 
     @property
     def renglones(self):
         return [f for f in self.forms if f.is_valid() and not f.vacio]
 
     def clean(self):
-        """Entre renglones: no se repite el número de partida ni Material + Centro + Dato."""
+        """Entre renglones: no se repite el número de partida ni Material + Dato."""
         if any(self.errors):
             return
         numeros, vistos = set(), {}
@@ -250,8 +247,8 @@ class BaseModificacionFormSet(forms.BaseFormSet):
             if d.get("numero") in numeros:
                 form.add_error("numero", "Número de partida repetido.")
             numeros.add(d.get("numero"))
-            llave = (d.get("codigo_sap"), d.get("centro"), d.get("campo"))
-            if llave[0] and llave[2]:
+            llave = (d.get("codigo_sap"), d.get("campo"))
+            if all(llave):
                 if llave in vistos:
                     form.add_error("campo", f"Este dato ya está en la partida {vistos[llave]}.")
                 vistos.setdefault(llave, d.get("numero"))
@@ -272,7 +269,7 @@ class BaseModificacionFormSet(forms.BaseFormSet):
             abiertas = en_otras_solicitudes([f.cleaned_data for f in self.renglones], self.flujo, self.solicitud)
             for form in self.renglones:
                 d = form.cleaned_data
-                folio = abiertas.get((d["codigo_sap"], getattr(d.get("centro"), "pk", None), d["campo"]))
+                folio = abiertas.get((d["codigo_sap"], d["campo"]))
                 if folio:
                     form.add_error("campo", f"Este dato ya se está modificando en {folio}.")
                     ok = False
@@ -304,14 +301,14 @@ ModificacionCorreccionFormSet = forms.formset_factory(
 
 
 def en_otras_solicitudes(renglones, flujo, solicitud=None):
-    """{(código, centro_id, dato): folio} de lo que ya se está modificando en otra solicitud enviada y abierta."""
+    """{(código, dato): folio} de lo que ya se está modificando en otra solicitud enviada y abierta."""
     codigos = {d["codigo_sap"] for d in renglones}
     qs = (DetalleModificacion.objects.filter(partida__solicitud__flujo=flujo, codigo_sap__in=codigos,
                                              partida__estado__in=[E.EN_VALIDACION, E.DEVUELTA_SOL, E.EN_DM])
           .select_related("partida__solicitud"))
     if solicitud is not None:
         qs = qs.exclude(partida__solicitud=solicitud)
-    return {(d.codigo_sap, d.partida.centro_id, d.campo): d.partida.solicitud.folio for d in qs}
+    return {(d.codigo_sap, d.campo): d.partida.solicitud.folio for d in qs}
 
 
 # --- Guardar y enviar ------------------------------------------------------------------------
@@ -319,8 +316,7 @@ def en_otras_solicitudes(renglones, flujo, solicitud=None):
 
 def filas_iniciales(solicitud):
     return [
-        {"numero": p.numero, "codigo_sap": p.modificacion.codigo_sap, "centro": p.centro_id,
-         "campo": p.modificacion.campo, "valor_nuevo": p.modificacion.valor_nuevo}
+        {"numero": p.numero, "codigo_sap": p.modificacion.codigo_sap, "campo": p.modificacion.campo, "valor_nuevo": p.modificacion.valor_nuevo}
         for p in solicitud.partidas.select_related("modificacion").order_by("numero")
     ]
 
@@ -344,13 +340,10 @@ def guardar_borrador(usuario, formset, solicitud=None):
         Evento.objects.create(solicitud=solicitud, usuario=usuario, tipo=Evento.Tipo.CREACION)
     existentes = {p.numero: p for p in solicitud.partidas.select_related("modificacion")}
     for form in formset.renglones:
-        numero, centro = form.cleaned_data["numero"], form.cleaned_data.get("centro")
+        numero = form.cleaned_data["numero"]
         partida = existentes.pop(numero, None)
         if partida is None:
-            partida = Partida.objects.create(solicitud=solicitud, numero=numero, centro=centro)
-        elif partida.centro_id != getattr(centro, "pk", None):
-            partida.centro = centro
-            partida.save(update_fields=["centro", "actualizada"])
+            partida = Partida.objects.create(solicitud=solicitud, numero=numero)  # sin Centro (centro_id NULL)
         _guardar_detalle(partida, form)
     for sobrante in existentes.values():
         sobrante.delete()  # un borrador nunca entró al flujo: se vale borrar
@@ -381,6 +374,7 @@ def faltantes(partida):
     """Lo que le falta a una partida MOD ya guardada para aprobarse o reenviarse (lo usa flujo.aplicar)."""
     d = partida.modificacion
     vacios = [NOMBRES[c] for c, v in [("codigo_sap", d.codigo_sap), ("campo", d.campo), ("valor_nuevo", d.valor_nuevo)] if not v]
+    # Solo partidas capturadas antes del 10-dic-2026 pueden traer un dato por Centro.
     if d.campo in POR_CENTRO and not partida.centro_id:
         vacios.append("Centro")
     if d.material_id is None and d.codigo_sap:
@@ -406,7 +400,6 @@ def guardar_correcciones(usuario, forms_, solicitud):
         d, nuevos = partida.modificacion, form.cleaned_data
         for campo, actual, nuevo in [
             ("codigo_sap", d.codigo_sap, nuevos["codigo_sap"]),
-            ("centro", partida.centro, nuevos.get("centro")),
             ("campo", d.campo, nuevos.get("campo") or ""),
             ("valor_nuevo", d.valor_nuevo, nuevos.get("valor_nuevo") or ""),
         ]:
@@ -419,7 +412,6 @@ def guardar_correcciones(usuario, forms_, solicitud):
                          "despues": "" if nuevo is None else str(nuevo)},
             )
             cambios += 1
-        partida.centro = nuevos.get("centro")
         partida.save()
         _guardar_detalle(partida, form)
     return cambios
@@ -428,26 +420,28 @@ def guardar_correcciones(usuario, forms_, solicitud):
 # --- Datos Maestros: exportar y finalizar -----------------------------------------------------
 
 
-def columnas_txt(flujo):
-    """Cabecera del TXT: Material (y Centro en materiales) y una columna por dato."""
+def columnas_txt(flujo, masiva=False):
+    """Cabecera del TXT: Material (o Servicio) y una columna por dato.
+
+    La modificación masiva de materiales lleva además la columna Centro (masiva=True)."""
     if es_servicio(flujo):
         return ["Servicio"] + [x.label for x in campos_de(flujo)]
-    return ["Material", "Centro"] + [x.label for x in campos_de(flujo)]
+    if masiva:
+        return ["Material", "Centro"] + [x.label for x in campos_de(flujo, masiva=True)]
+    return ["Material"] + [x.label for x in campos_de(flujo)]
 
 
 def texto_txt(partidas, flujo):
-    """Con cabecera, separado por tabuladores. Un renglón por material (y Centro, en los datos por
-    Centro) y solo los valores nuevos: lo que no cambia va vacío. Exportar NO cambia estados."""
+    """Con cabecera, separado por tabuladores. Un renglón por material y solo los valores nuevos:
+    lo que no cambia va vacío. Exportar NO cambia estados."""
     datos = campos_de(flujo)
-    renglones = {}  # (código, centro) -> {dato: valor nuevo}; dict conserva el orden de llegada
+    renglones = {}  # código -> {dato: valor nuevo}; dict conserva el orden de llegada
     for p in partidas:
         d = p.modificacion
-        llave = (d.codigo_sap, p.centro.codigo if p.centro else "")
-        renglones.setdefault(llave, {})[d.campo] = d.valor_nuevo
+        renglones.setdefault(d.codigo_sap, {})[d.campo] = d.valor_nuevo
     lineas = [columnas_txt(flujo)]
-    for (codigo, centro), valores in renglones.items():
-        inicio = [codigo] if es_servicio(flujo) else [codigo, centro]
-        lineas.append(inicio + [valores.get(x, "") for x in datos])
+    for codigo, valores in renglones.items():
+        lineas.append([codigo] + [valores.get(x, "") for x in datos])
     return "".join("\t".join(linea) + "\r\n" for linea in lineas)
 
 
@@ -462,7 +456,7 @@ def finalizar_partidas(usuario, partidas):
         d = p.modificacion
         if d.material is None:
             raise AccionNoPermitida(f"{p.solicitud.folio}/{p.numero}: el código {d.codigo_sap} ya no está en el catálogo. Exclúyela.")
-        if d.campo in POR_CENTRO:
+        if d.campo in POR_CENTRO:  # solo partidas capturadas antes del 10-dic-2026
             destino = MaterialCentro.objects.filter(material=d.material, centro=p.centro).first()
             if destino is None:
                 raise AccionNoPermitida(f"{p.solicitud.folio}/{p.numero}: el material ya no existe en {p.centro.codigo}. Exclúyela.")

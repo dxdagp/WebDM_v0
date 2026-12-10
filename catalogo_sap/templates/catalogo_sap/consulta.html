@@ -71,7 +71,7 @@
         <td>{{ m.grupo_articulos|default:"—" }}</td>
         <td>{{ mc.categoria_valoracion|default:"—" }}</td>
         <td>{{ m.ubicacion|default:"—" }}</td>
-        <td>{{ m.no_parte_original|default:"—" }}</td>
+        {% if MOSTRAR_NO_PARTE %}<td>{{ m.no_parte_original|default:"—" }}</td>{% endif %}
         <td>{{ m.tipo_unidad|default:"—" }}</td>
         <td>{{ m.marca|default:"—" }}</td>
         <td>{{ m.version|default:"—" }}</td>

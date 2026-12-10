@@ -107,6 +107,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.menu.menu",  # menú lateral según roles (core/menu.py)
+                "core.campos.campos",  # campos inactivos, p. ej. MOSTRAR_NO_PARTE (core/campos.py)
             ],
         },
     },
@@ -201,6 +202,14 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 MAX_PARTIDAS = 2000
 DATA_UPLOAD_MAX_NUMBER_FIELDS = MAX_PARTIDAS * 25
 DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024  # 20 MB de texto en el formulario (los archivos no cuentan)
+
+
+# --- Campos inactivos (pedido de Dave, 10-dic-2026) ---------------------------
+# "No. Parte Original" queda oculto y opcional en todo el portal: captura AMAT, consulta y ficha
+# del catálogo, importación, modificación de materiales y modificación masiva. La columna NO se
+# borra de la base (catalogo_sap_materialsap.no_parte_original y solicitudes_detallealta.no_parte_original):
+# lo que ya tenga se conserva. Para reactivarlo algún día basta poner True y reiniciar el servicio.
+MOSTRAR_NO_PARTE = False
 
 
 # --- Bitácora de errores: logs/webdm.log (fase 5) ----------------------------

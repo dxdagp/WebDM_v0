@@ -56,7 +56,7 @@ def atributo(dato):
 
 def datos_de(catalogo):
     """Los datos que se pueden cambiar, en el orden de las columnas."""
-    datos = list(campos_de(FLUJO[catalogo]))
+    datos = list(campos_de(FLUJO[catalogo], masiva=True))
     return datos if catalogo == "servicios" else datos + [STATUS, BORRADO]
 
 
@@ -89,9 +89,10 @@ def _llave(texto):
 
 
 def columnas(catalogo):
-    """Encabezados esperados, en orden: los mismos del TXT que exporta DM en MOD_ZRA / MOD_ZSA."""
+    """Encabezados esperados, en orden: los del TXT de MOD_ZRA / MOD_ZSA; en materiales, más Centro
+    (que la solicitud MOD_ZRA ya no lleva desde el 10-dic-2026) y sus datos por Centro."""
     extra = [] if catalogo == "servicios" else [EXTRA[STATUS][0], EXTRA[BORRADO][0]]
-    return columnas_txt(FLUJO[catalogo]) + extra
+    return columnas_txt(FLUJO[catalogo], masiva=True) + extra
 
 
 def leer(texto, catalogo):

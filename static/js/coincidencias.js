@@ -50,7 +50,8 @@
       r.lista.forEach(function (c) {
         var li = document.createElement("li");
         if (c.bloquea) li.className = "bloquea";
-        li.textContent = c.tipo + " · " + c.codigo + " «" + c.descripcion + "» · No. Parte " + (c.no_parte || "—") +
+        // El No. Parte solo se muestra si el material lo tiene (el campo está inactivo desde el 10-dic-2026).
+        li.textContent = c.tipo + " · " + c.codigo + " «" + c.descripcion + "»" + (c.no_parte ? " · No. Parte " + c.no_parte : "") +
           " · UMB " + (c.umb || "—") + " — " + c.motivo;
         ul.appendChild(li);
       });

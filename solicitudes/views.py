@@ -1,5 +1,6 @@
 """Pantallas de solicitudes: Mis solicitudes, captura de AMAT_ZRA (fase 2), bandejas y corrección (fase 3)."""
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -45,6 +46,8 @@ def _datos_automaticos(centros):
     # Las celdas son texto (2-dic-2026), así que todo va por CÓDIGO: {"MTTU": "RC01"}, no por id.
     codigo_de = {c.pk: c.codigo for c in centros}
     return {
+        # Si es False, la tabla no tiene la columna No. Parte Original y el pegado la salta (10-dic-2026).
+        "mostrarNoParte": settings.MOSTRAR_NO_PARTE,
         "cebe": {c.codigo: c.centro_beneficio for c in centros},
         "almacenPredeterminado": {codigo_de[c]: a.codigo for c, a in almacenes.items() if c in codigo_de},
         "grupoPredeterminado": {g.centro.codigo: g.codigo for g in grupos},
@@ -863,20 +866,18 @@ def _flujo_mod(tipo):
 
 
 def _datos_modificacion(centros, flujo_mod):
-    """Lo que usa static/js/modificacion.js: la lista de datos, sus catálogos y la URL del material."""
+    """Lo que usa static/js/modificacion.js: la lista de datos, sus catálogos y la URL del material.
+
+    Desde el 10-dic-2026 la tabla no lleva Centro: todos los datos son del material.
+    (centros se sigue recibiendo para no cambiar a quien llama).
+    """
     from catalogos.models import GrupoArticulos
 
-    por_centro = lambda modelo: {  # noqa: E731
-        str(c.pk): [x.codigo for x in modelo.objects.filter(centro=c, activo=True).order_by("codigo")] for c in centros
-    }
     return {
-        "campos": [{"valor": c.value, "texto": c.label, "porCentro": c in modificacion.POR_CENTRO}
-                   for c in modificacion.campos_de(flujo_mod)],
+        "campos": [{"valor": c.value, "texto": c.label} for c in modificacion.campos_de(flujo_mod)],
         "catalogos": {
             "GRUPO_ARTICULOS": list(GrupoArticulos.objects.filter(activo=True).order_by("codigo").values_list("codigo", flat=True)),
         },
-        "porCentro": {"GRUPO_COMPRAS": por_centro(GrupoCompras), "ALMACEN": por_centro(Almacen)},
-        "centros": {c.codigo: str(c.pk) for c in centros},
         "servicio": modificacion.es_servicio(flujo_mod),
         "urlMaterial": reverse("solicitudes:material_mod") + f"?tipo={URL_MOD[flujo_mod]}",
     }
@@ -889,13 +890,8 @@ def material_mod(request):
     material = modificacion.material_de(request.GET.get("codigo", "").strip(), flujo_mod)
     if material is None:
         return JsonResponse({"existe": False})
-    generales = {c.value: modificacion.valor_actual(material, c) for c in modificacion.campos_de(flujo_mod)
-                 if c not in modificacion.POR_CENTRO}
-    por_centro = {
-        str(mc.centro_id): {c.value: modificacion.valor_actual(material, c, mc) for c in modificacion.POR_CENTRO}
-        for mc in MaterialCentro.objects.filter(material=material)
-    }
-    return JsonResponse({"existe": True, "descripcion": material.descripcion, "valores": generales, "porCentro": por_centro})
+    valores = {c.value: modificacion.valor_actual(material, c) for c in modificacion.campos_de(flujo_mod)}
+    return JsonResponse({"existe": True, "descripcion": material.descripcion, "valores": valores})
 
 
 @login_required
@@ -957,7 +953,7 @@ def _corregir_mod(request, solicitud, editables):
     es_solicitante = solicitud.solicitante_id == request.user.pk
     puede_reenviar = es_solicitante and any(p.estado == Partida.Estado.DEVUELTA_SOL for p in editables)
     iniciales = [
-        {"pid": p.pk, "numero": p.numero, "codigo_sap": p.modificacion.codigo_sap, "centro": p.centro_id,
+        {"pid": p.pk, "numero": p.numero, "codigo_sap": p.modificacion.codigo_sap,
          "campo": p.modificacion.campo, "valor_nuevo": p.modificacion.valor_nuevo}
         for p in editables
     ]

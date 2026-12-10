@@ -26,6 +26,7 @@ parecido en Python.
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
+from django.conf import settings
 from django.db.models import Q
 
 from catalogo_sap.models import MaterialSAP
@@ -114,7 +115,10 @@ def buscar(descripcion, no_parte="", servicio=False):
         elif misma_parte:
             tipo, motivo = ADVERTENCIA, "Mismo No. Parte con otra descripción."
         elif misma_desc:
-            tipo, motivo = ADVERTENCIA, "Misma descripción con otro No. Parte."
+            # Con el No. Parte inactivo (settings.MOSTRAR_NO_PARTE, 10-dic-2026) las altas nuevas no lo
+            # traen: la misma descripción sigue siendo solo advertencia, sin mencionar el No. Parte.
+            otro = " con otro No. Parte" if settings.MOSTRAR_NO_PARTE else ""
+            tipo, motivo = ADVERTENCIA, f"Misma descripción{otro}."
         elif p >= UMBRAL:
             tipo, motivo = POSIBLE, f"Descripción parecida al {round(p * 100)} %."
         else:
