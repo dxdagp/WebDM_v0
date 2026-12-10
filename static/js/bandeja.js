@@ -1,5 +1,5 @@
 /*
- * Bandeja "Pendientes de mi atención".
+ * Bandeja "Pendientes".
  *   1. "Seleccionar todas" marca o desmarca todas las casillas.
  *   2. Antes de aplicar una acción, pide confirmación con el número de partidas y folios.
  *      Si la acción pide motivo, revisa que CADA partida marcada tenga el suyo.

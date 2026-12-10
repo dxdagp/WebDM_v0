@@ -1,4 +1,4 @@
-"""Qué partidas esperan a cada rol ("Pendientes de mi atención", Revisión 3, sección 15).
+"""Qué partidas esperan a cada rol ("Pendientes", Revisión 3, sección 15).
 
 Una pestaña por rol. Cada función devuelve un QuerySet: una consulta que
 todavía no se ejecuta. Así la misma función sirve para listar las partidas

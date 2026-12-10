@@ -252,7 +252,7 @@ class CorreccionTests(TestCase):
 
 
 class FichaPartidaTests(TestCase):
-    """La ficha tipo formulario de UNA partida, que se abre desde Pendientes de mi atención."""
+    """La ficha tipo formulario de UNA partida, que se abre desde Pendientes."""
 
     @classmethod
     def setUpTestData(cls):

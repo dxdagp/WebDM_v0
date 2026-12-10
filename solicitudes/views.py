@@ -194,12 +194,12 @@ def detalle(request, pk):
     })
 
 
-# --- Fase 3: bandeja "Pendientes de mi atención" ------------------------------------------
+# --- Fase 3: bandeja "Pendientes" ------------------------------------------
 
 
 @login_required
 def pendientes(request):
-    """Bandeja "Pendientes de mi atención": UNA FILA POR SOLICITUD (pedido de Dave, 2-dic-2026).
+    """Bandeja "Pendientes": UNA FILA POR SOLICITUD (pedido de Dave, 2-dic-2026).
 
     Las acciones ya no están aquí: al abrir el folio se entra a `atender`, que muestra las
     partidas de esa solicitud con sus botones.
@@ -550,7 +550,7 @@ def _entero(valor):
 
 
 # --- Ficha de una sola partida (pedido de Dave, 27-nov-2026) --------------------------------
-# Desde "Pendientes de mi atención" cada partida abre su propia ficha tipo formulario:
+# Desde "Pendientes" cada partida abre su propia ficha tipo formulario:
 # sus datos, su historia y solo las acciones que el usuario puede hacer sobre ella.
 
 ETIQUETAS_ACCION = {

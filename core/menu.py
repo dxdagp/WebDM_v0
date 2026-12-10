@@ -14,7 +14,7 @@ from solicitudes import bandejas
 
 OPCIONES = [
     # (grupo, etiqueta, nombre de la ruta o None, roles que la ven)
-    ("Mi trabajo", "Pendientes de mi atención", "solicitudes:pendientes", {"SOL_MAT", "VAL_MAT", "DM"}),
+    ("Mi trabajo", "Pendientes", "solicitudes:pendientes", {"SOL_MAT", "VAL_MAT", "DM"}),
     ("Mi trabajo", "Mis solicitudes", "solicitudes:mis_solicitudes", {"SOL_MAT", "VAL_MAT"}),
     ("Materiales", "Crear materiales", "solicitudes:nueva_amat", {"SOL_MAT", "VAL_MAT"}),
     ("Materiales", "Ampliar a Centro", "solicitudes:nueva_ampl", {"SOL_MAT", "VAL_MAT"}),
