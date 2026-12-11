@@ -71,7 +71,7 @@
       {% endif %}
     {% endif %}
     {% if activa == "dm" and hay_lote %}
-      {# Exportar lo marcado: TXT para SAP, portapapeles o Excel (pedido de Dave, 3-dic-2026). Los tres llevan #}
+      {# Exportar lo marcado (o todo, si no hay nada marcado): TXT para SAP, portapapeles o Excel (pedido de Dave, 3-dic-2026). Los tres llevan #}
       {# el mismo contenido. Va en la misma línea que los botones, pegado a la derecha (ms-auto empuja el bloque #}
       {# hasta el borde derecho, que coincide con el de la tabla). exportar.js cierra el menú al elegir una opción. #}
       <div class="ms-auto d-flex align-items-center gap-2">
@@ -162,7 +162,7 @@
     </table>
   </div>
   {% endwith %}
-  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2">Marca las partidas y usa <b>Exportar</b>: copia al portapapeles, archivo .txt o Excel, con todo lo marcado (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt, Alta_Ser.txt o Alta_Mat.txt; las altas llevan el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con <b>Finalizar c/código</b> (usa el Código SAP de cada renglón).</p>{% endif %}
+  {% if activa == "dm" and hay_lote %}<p class="text-secondary small mt-2"><b>Exportar</b> copia al portapapeles o descarga el archivo .txt o Excel: si no marcas ninguna partida, lleva todas las de la tabla (las que deja ver el filtro); si marcas alguna, solo las marcadas (Amp_Mat.txt, Mod_Mat.txt, Mod_Ser.txt, Status_Mat.txt, Alta_Ser.txt o Alta_Mat.txt; las altas llevan el Código SAP que escribas en el renglón). Exportar no cambia nada. Ampliaciones, modificaciones y bloqueos / desbloqueos se terminan con <b>Finalizar seleccionadas</b>; altas de servicios y materiales, con <b>Finalizar c/código</b> (usa el Código SAP de cada renglón).</p>{% endif %}
   {% if activa == "dm" and hay_amat %}<p class="text-secondary small mt-2">Puedes pegar una columna de códigos desde Excel en la primera celda de Código SAP: se llenan hacia abajo. Solo se terminan las partidas que tienen código.</p>{% endif %}
   <p class="text-secondary small mt-2">Haz clic en el número de partida para ver su ficha completa, corregirla o actuar solo sobre ella.</p>
 </form>
