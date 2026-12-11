@@ -21,6 +21,22 @@
   form.addEventListener("submit", function (e) {
     var boton = e.submitter;
     if (!boton || boton.hasAttribute("data-codigos")) return; // Terminar: no usa las casillas
+    // Exportar sin nada marcado = exportar TODAS las partidas de la tabla (pedido de Dave, 10-dic-2026).
+    // La tabla ya muestra solo lo que deja el filtro (Centro / texto), así que "todas" = las que ves.
+    // No marcamos las casillas (el usuario no pidió eso): agregamos por un instante campos ocultos
+    // name="partidas" con cada partida, el navegador los envía, y luego los quitamos.
+    if (boton.hasAttribute("data-exportar")) {
+      if (casillas().some(function (c) { return c.checked; })) return; // hay selección: solo esas
+      var ocultos = casillas().map(function (c) {
+        var h = document.createElement("input");
+        h.type = "hidden"; h.name = "partidas"; h.value = c.value;
+        form.appendChild(h);
+        return h;
+      });
+      // setTimeout(…, 0): se quitan DESPUÉS de que el navegador armó el envío.
+      setTimeout(function () { ocultos.forEach(function (h) { h.remove(); }); }, 0);
+      return; // exportar no cambia nada: sin confirmación
+    }
     var marcadas = casillas().filter(function (c) { return c.checked; });
     if (!marcadas.length) { e.preventDefault(); window.alert("Selecciona al menos una partida."); return; }
     if (boton.hasAttribute("data-motivo")) {
@@ -38,7 +54,6 @@
     // Cuenta los folios distintos (cada casilla trae su folio en data-folio).
     var folios = {};
     marcadas.forEach(function (c) { folios[c.dataset.folio] = true; });
-    if (boton.hasAttribute("data-exportar")) return; // exportar no cambia nada: sin confirmación
     var texto = "Vas a " + boton.getAttribute("data-verbo") + " " + marcadas.length + " partida(s) de " +
       Object.keys(folios).length + " folio(s). ¿Continuar?";
     if (!window.confirm(texto)) e.preventDefault();

@@ -5,7 +5,8 @@
  *
  *   - Catálogo: <button data-portapapeles="URL">  -> GET a esa URL (lo que dejan los filtros).
  *   - Bandeja de DM: <button data-portapapeles-form="URL"> -> POST del formulario del botón
- *     (las partidas marcadas y los Códigos SAP escritos), con formato=portapapeles.
+ *     (las partidas marcadas, o todas las de la tabla si no hay ninguna marcada, y los Códigos SAP
+ *     escritos), con formato=portapapeles.
  */
 (function () {
   "use strict";
@@ -125,9 +126,13 @@
       aviso.textContent = texto;
       aviso.className = "small " + (error ? "text-danger" : "text-success");
     };
-    if (!form.querySelector('input[name="partidas"]:checked')) { mostrar("Selecciona al menos una partida.", true); return; }
     // FormData toma TODO el formulario: casillas, Códigos SAP y el csrfmiddlewaretoken que Django exige en un POST.
     var datos = new FormData(form);
+    // Sin nada marcado se copian TODAS las partidas de la tabla (las que deja ver el filtro),
+    // pedido de Dave, 10-dic-2026. Con alguna marcada, solo las marcadas (FormData ya las trae).
+    if (!form.querySelector('input[name="partidas"]:checked')) {
+      form.querySelectorAll('input[name="partidas"]').forEach(function (c) { datos.append("partidas", c.value); });
+    }
     datos.set("formato", "portapapeles");
     boton.disabled = true;
     boton.textContent = "Copiando…";
