@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
+from cartas.models import Motivo
 from catalogo_sap.models import ErrorImportacion, Importacion, MaterialCentro, MaterialSAP
 from catalogos.models import Planificador, TipoServicio
 from solicitudes.models import (ContadorFolio, DetalleAmpliacion, DetalleModificacion, DetalleServicio, Evento, Flujo, Partida,
@@ -35,6 +36,7 @@ class AdminTests(TestCase):
         TipoServicio.objects.create(codigo="MO", descripcion="Mano de obra", umb_predeterminada=c["umb"])
         Planificador.objects.create(centro=c["mttu"], codigo="P01", descripcion="Planificador 1")
         ContadorFolio.objects.create(flujo=Flujo.AMAT_ZRA, anio=2026, ultimo=1)
+        Motivo.objects.create(nombre="DESCANSO")  # cartas petición (los combustibles los crea la migración)
         IntentoLogin.objects.create(usuario="nadie", ip="10.0.0.7")
         # Una partida de cada uno de los otros flujos, con su detalle (cada flujo tiene su propio inline).
         for i, (flujo, crear) in enumerate([

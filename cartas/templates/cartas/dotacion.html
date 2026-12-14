@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Dotaciones ZMMR109 · WebDM{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <div class="text-secondary small">Cartas petición / Dotaciones ZMMR109</div>
+    <h1 class="h4 fw-bold mb-0">Dotaciones ZMMR109</h1>
+    <div class="text-secondary small">La tabla en su estado normal: los temporales no aparecen aquí, solo en sus cartas.</div>
+  </div>
+  {% if es_dm %}<a class="btn btn-outline-primary" href="{% url 'cartas:importar' %}">Importar TXT de ZMMR109</a>{% endif %}
+</div>
+<form method="get" id="filtros" class="d-flex gap-2 mb-2">
+  <button class="btn btn-sm btn-primary">Buscar</button>
+  {% if filtros_url %}<a class="btn btn-sm btn-link" href="?">Quitar filtros</a>{% endif %}
+  <details class="wd-exportar">
+    <summary class="btn btn-sm btn-outline-secondary">Exportar ▾</summary>
+    <div class="wd-exportar-menu">
+      <button type="button" data-portapapeles="?{{ filtros_url }}&amp;exportar=portapapeles">Copiar al portapapeles (tabuladores)</button>
+      <a href="?{{ filtros_url }}&amp;exportar=txt">Archivo .txt (tabuladores)</a>
+      <a href="?{{ filtros_url }}&amp;exportar=xlsx">Excel (.xlsx)</a>
+    </div>
+  </details>
+  <span class="small text-secondary align-self-center">Filtra en el renglón bajo los encabezados (contiene) y presiona Enter. Clic en el económico para ver su historial.</span>
+</form>
+{% include "catalogo_sap/_paginas.html" with pagina=pagina lugar="arriba" %}
+<div class="wd-tabla-caja">
+  <table class="wd-tabla wd-catalogo">
+    <thead>
+      <tr>{% for c in columnas %}<th>{{ c.titulo }}</th>{% endfor %}</tr>
+      <tr class="wd-filtros">{% for c in columnas %}<th>{% if c.filtra %}<input name="{{ c.nombre }}" placeholder=" " value="{{ c.valor }}" form="filtros" aria-label="Filtrar {{ c.titulo }}">{% endif %}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+    {% for d, fila in filas %}
+      <tr>{% for v in fila %}{% if forloop.counter == 2 %}<td><a href="{% url 'cartas:historial' d.pk %}">{{ v }}</a></td>{% elif forloop.counter == 6 %}<td class="text-end">{{ v }}</td>{% else %}<td>{{ v }}</td>{% endif %}{% endfor %}</tr>
+    {% empty %}
+      <tr><td colspan="{{ columnas|length }}" class="vacia">No hay renglones{% if filtros_url %} con esos filtros{% else %}: importa el TXT de ZMMR109{% endif %}.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="small text-secondary mt-1 mb-2">{{ total }} renglón(es).</p>
+{% include "catalogo_sap/_paginas.html" with pagina=pagina %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/exportar.js' %}"></script>{% endblock %}

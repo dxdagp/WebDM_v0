@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}{{ carta.folio }} · WebDM{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <div class="text-secondary small"><a href="{% url 'cartas:lista' %}">Cartas petición</a> / {{ carta.folio }}</div>
+    <h1 class="h4 fw-bold mb-1">{{ carta.folio }} {% include "cartas/_estado.html" with estado=carta.estado texto=carta.get_estado_display %}</h1>
+    <div class="text-secondary">Ticket <strong>{{ carta.ticket }}</strong> · Carta del {{ carta.fecha_carta|date:"d/m/Y" }}{% if carta.folio_memo %} · Memo {{ carta.folio_memo }}{% endif %} · Motivo: <strong>{{ carta.motivo }}</strong></div>
+    <div class="text-secondary small">Registrada el {{ carta.registrada|date:"d/m/Y H:i" }} por {{ carta.registrada_por }}{% if carta.observaciones %} · {{ carta.observaciones }}{% endif %}</div>
+  </div>
+  {% if es_dm %}
+  <div class="wd-acciones">
+    {% if hay_pendientes %}
+    <details class="wd-exportar wd-exportar-derecha">
+      <summary class="btn btn-sm btn-outline-secondary">Exportar para aplicar ▾</summary>
+      <div class="wd-exportar-menu">
+        <button type="button" data-portapapeles="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=aplicar&amp;formato=portapapeles">Copiar al portapapeles</button>
+        <a href="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=aplicar&amp;formato=txt">Archivo .txt</a>
+        <a href="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=aplicar&amp;formato=xlsx">Excel (.xlsx)</a>
+      </div>
+    </details>
+    <form method="post" action="{% url 'cartas:acciones' %}" class="m-0">{% csrf_token %}
+      <input type="hidden" name="cartas" value="{{ carta.pk }}"><input type="hidden" name="volver" value="{{ request.path }}">
+      <button class="btn btn-sm btn-success" name="accion" value="aplicadas" onclick="return confirm('¿Ya capturaste en SAP las partidas pendientes?');">Marcar aplicada en SAP</button>
+    </form>
+    {% endif %}
+    {% if hay_por_regresar %}
+    <details class="wd-exportar wd-exportar-derecha">
+      <summary class="btn btn-sm btn-outline-secondary">Exportar para regresar a la normalidad ▾</summary>
+      <div class="wd-exportar-menu">
+        <button type="button" data-portapapeles="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=regresar&amp;formato=portapapeles">Copiar al portapapeles</button>
+        <a href="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=regresar&amp;formato=txt">Archivo .txt</a>
+        <a href="{% url 'cartas:exportar' %}?cartas={{ carta.pk }}&amp;tipo=regresar&amp;formato=xlsx">Excel (.xlsx)</a>
+      </div>
+    </details>
+    <form method="post" action="{% url 'cartas:acciones' %}" class="m-0">{% csrf_token %}
+      <input type="hidden" name="cartas" value="{{ carta.pk }}"><input type="hidden" name="volver" value="{{ request.path }}">
+      <button class="btn btn-sm btn-outline-primary" name="accion" value="regresadas" onclick="return confirm('¿Ya regresaste en SAP estos equipos a su dotación normal?');">Marcar regresada a la normalidad</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<form method="post" action="{% url 'cartas:rechazar' carta.pk %}">
+  {% csrf_token %}
+  <div class="wd-tabla-caja">
+    <table class="wd-tabla wd-catalogo">
+      <thead><tr>
+        {% if es_dm and hay_pendientes %}<th></th>{% endif %}
+        <th>Partida</th><th>Centro</th><th>Económico</th><th>Material</th><th>T/P</th><th>Cambios</th>
+        <th>CeCo</th><th>Carga</th><th>Días</th><th>F. serv.</th><th>Reserva</th><th>Observación</th><th>Estado</th>
+      </tr></thead>
+      <tbody>
+      {% for p in partidas %}
+        <tr>
+          {% if es_dm and hay_pendientes %}<td>{% if p.estado == "PENDIENTE" and not p.bloqueo_de_id %}<input type="checkbox" name="partidas" value="{{ p.numero }}" aria-label="Marcar partida {{ p.numero }}">{% endif %}</td>{% endif %}
+          <td>{{ p.numero }}</td>
+          <td>{{ p.dotacion.centro }}</td>
+          <td><a href="{% url 'cartas:historial' p.dotacion.pk %}">{{ p.dotacion.equipo }}</a></td>
+          <td>{{ p.dotacion.combustible.codigo }} {{ p.dotacion.combustible.descripcion }}</td>
+          <td>{{ p.get_duracion_display }}{% if p.es_alta %} · ALTA{% endif %}</td>
+          <td>{{ p.cambios }}{% if p.sustituye_a %} · SUSTITUYE A {{ p.sustituye_a.equipo }}{% endif %}</td>
+          <td>{{ p.nuevo.centro_coste }}</td>
+          <td class="text-end">{{ p.nuevo.carga_maxima }}</td>
+          <td>{% if p.nuevo.lunes %}L {% endif %}{% if p.nuevo.martes %}M {% endif %}{% if p.nuevo.miercoles %}X {% endif %}{% if p.nuevo.jueves %}J {% endif %}{% if p.nuevo.viernes %}V {% endif %}{% if p.nuevo.sabado %}S {% endif %}{% if p.nuevo.domingo %}D{% endif %}</td>
+          <td>{% if p.nuevo.fuera_servicio %}X{% endif %}</td>
+          <td>{% if p.nuevo.reserva %}X{% endif %}</td>
+          <td>{{ p.observacion|default:"—" }}</td>
+          <td>{% include "cartas/_estado.html" with estado=p.estado texto=p.get_estado_display %}
+            {% if p.estado == "RECHAZADA" %}<span class="small text-secondary">{{ p.motivo_rechazo }}</span>{% endif %}
+            {% if p.estado == "REEMPLAZADA" and p.reemplazada_por %}<span class="small">por <a href="{% url 'cartas:detalle' p.reemplazada_por.carta_id %}">{{ p.reemplazada_por.carta.folio }}</a></span>{% endif %}
+            {% if p.aplicada %}<span class="small text-secondary">{{ p.aplicada|date:"d/m H:i" }}</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-secondary mt-1">Carga, días y casillas = cómo pide la carta que quede en SAP. Temporal: vale desde que se aplica hasta las 8:50 del día siguiente.</p>
+  {% if es_dm and hay_pendientes %}
+  <section class="wd-ficha mt-3">
+    <label class="form-label fw-semibold" for="motivo_rechazo">Rechazar</label>
+    <div class="d-flex flex-wrap gap-2">
+      <input class="form-control" style="max-width: 480px" id="motivo_rechazo" name="motivo_rechazo" placeholder="Motivo del rechazo">
+      <button class="btn btn-outline-danger">Rechazar las marcadas</button>
+      <button class="btn btn-danger" name="todo" value="1" onclick="return confirm('¿Rechazar todas las partidas pendientes de esta carta?');">Rechazar carta completa</button>
+    </div>
+  </section>
+  {% endif %}
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/exportar.js' %}"></script>{% endblock %}

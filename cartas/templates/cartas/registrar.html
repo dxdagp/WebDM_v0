@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Registrar carta petición · WebDM{% endblock %}
+{% block contenido %}
+<form method="post" id="form-carta" novalidate>
+  {% csrf_token %}
+  {# Ctrl+Enter en una celda = Guardar (celdas.js busca el botón .wd-enter). #}
+  <button type="submit" class="wd-enter" tabindex="-1" aria-hidden="true">Guardar</button>
+
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+    <div>
+      <div class="text-secondary small">Cartas petición / Registrar carta</div>
+      <h1 class="h4 fw-bold mb-1">Registrar carta petición</h1>
+      <div class="text-secondary">Folio: se asigna al guardar (formato CP-2026-000001)</div>
+    </div>
+    <button type="submit" class="btn btn-primary fw-semibold">Guardar carta</button>
+  </div>
+
+  <section class="wd-ficha mb-3">
+    <div class="row g-3">
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label fw-semibold" for="ticket">No. de ticket</label>
+        <input class="form-control{% if errores_cabecera.ticket %} is-invalid{% endif %}" id="ticket" name="ticket" value="{{ cabecera.ticket }}" maxlength="30">
+        {% if errores_cabecera.ticket %}<div class="invalid-feedback">{{ errores_cabecera.ticket }}</div>{% endif %}
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label fw-semibold" for="fecha_carta">Fecha de la carta</label>
+        <input class="form-control{% if errores_cabecera.fecha_carta %} is-invalid{% endif %}" type="date" id="fecha_carta" name="fecha_carta" value="{{ cabecera.fecha_carta }}">
+        {% if errores_cabecera.fecha_carta %}<div class="invalid-feedback">{{ errores_cabecera.fecha_carta }}</div>{% endif %}
+      </div>
+      <div class="col-sm-6 col-lg-2">
+        <label class="form-label fw-semibold" for="folio_memo">Folio del memo <span class="text-secondary fw-normal">(opcional)</span></label>
+        <input class="form-control" id="folio_memo" name="folio_memo" value="{{ cabecera.folio_memo }}" maxlength="40">
+      </div>
+      <div class="col-sm-6 col-lg-3">
+        <label class="form-label fw-semibold" for="motivo">Motivo</label>
+        <select class="form-select{% if errores_cabecera.motivo %} is-invalid{% endif %}" id="motivo" name="motivo">
+          <option value="">— Elige —</option>
+          {% for m in motivos %}<option value="{{ m.pk }}"{% if cabecera.motivo == m.pk|stringformat:"s" %} selected{% endif %}>{{ m.nombre }}</option>{% endfor %}
+        </select>
+        {% if errores_cabecera.motivo %}<div class="invalid-feedback">{{ errores_cabecera.motivo }}</div>{% endif %}
+        {% if not motivos %}<div class="form-text text-danger">No hay motivos: ADMIN los da de alta en el panel (Motivos de carta).</div>{% endif %}
+      </div>
+      <div class="col-lg-3">
+        <label class="form-label fw-semibold" for="observaciones">Observaciones</label>
+        <input class="form-control" id="observaciones" name="observaciones" value="{{ cabecera.observaciones }}">
+      </div>
+    </div>
+  </section>
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+    <span class="text-secondary small">Pega desde Excel (puedes empezar en cualquier columna). <strong>Celda vacía = lo que tiene la tabla de dotaciones.</strong>
+      Días: las X son los <strong>únicos</strong> días permitidos. F. serv. y Reserva: X marca, LIBRE quita. T/P vacío = temporal.</span>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar renglón</button>
+  </div>
+
+  <div class="wd-tabla-caja">
+    <table class="wd-tabla wd-tabla-carta">
+      <thead>
+        <tr>
+          {% for campo, titulo, ayuda in columnas %}<th{% if ayuda %} title="{{ ayuda }}"{% endif %}>{{ titulo }}</th>{% if campo == "material" %}<th class="auto">Hoy en la tabla</th>{% endif %}{% endfor %}
+          <th class="auto">Cambios</th><th class="auto">Acción</th>
+        </tr>
+      </thead>
+      <tbody id="filas">
+        {% for fila in filas %}{% include "cartas/_fila.html" %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="wd-leyenda mt-2">
+    <span class="l-auto">Automático: no se captura</span>
+    <span class="l-error">Error: corrígelo para guardar</span>
+  </div>
+  <p class="small text-secondary mt-1">Máximo {{ max_renglones }} renglones. Ctrl+Enter = Guardar. Pasa el ratón sobre un encabezado para ver qué se escribe.</p>
+</form>
+<template id="fila-vacia"><tr class="wd-fila">{% for campo, valor, error in vacia %}<td class="{% if campo in cortas %}corta{% elif campo == 'observacion' %}ancha{% endif %}"><input name="{{ campo }}" value="" autocomplete="off" aria-label="{{ campo }}"></td>{% if campo == "material" %}<td class="auto" data-auto="actual">—</td>{% endif %}{% endfor %}<td class="auto" data-auto="cambios">—</td><td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td></tr></template>
+{{ url_buscar|json_script:"url-buscar" }}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/cartas.js' %}"></script>{% endblock %}

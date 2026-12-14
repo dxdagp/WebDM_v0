@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "catalogos",  # Centros, almacenes, UMB, grupos… (catálogos de ADMIN)
     "catalogo_sap",  # catálogo SAP interno e importaciones
     "solicitudes",  # solicitudes, partidas, detalles por flujo y eventos
+    "cartas",  # cartas petición y tabla de dotaciones ZMMR109 (Dave, 14-dic-2026)
     "core",  # páginas generales (inicio)
 ]
 

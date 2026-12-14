@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}{{ d.equipo }} · Dotaciones · WebDM{% endblock %}
+{% block contenido %}
+<div class="mb-3">
+  <div class="text-secondary small"><a href="{% url 'cartas:dotacion' %}">Dotaciones ZMMR109</a> / {{ d.equipo }}</div>
+  <h1 class="h4 fw-bold mb-1">{{ d.equipo }} · {{ d.centro }} · {{ d.combustible }}</h1>
+  <div class="text-secondary">Hoy (normal): CeCo {{ d.centro_coste }} · {{ d.carga_maxima }} L · Días {{ d.dias_texto }}{% if d.fuera_servicio %} · <span class="wd-bloqueado">FUERA DE SERVICIO</span>{% endif %}{% if d.reserva %} · RESERVA{% endif %}</div>
+</div>
+
+<h2 class="h6 fw-bold">Cartas que lo incluyen</h2>
+<div class="wd-tabla-caja mb-4">
+  <table class="wd-tabla wd-catalogo">
+    <thead><tr><th>Carta</th><th>Ticket</th><th>Registrada</th><th>T/P</th><th>Cambios</th><th>Estado</th></tr></thead>
+    <tbody>
+    {% for p in partidas %}
+      <tr><td><a href="{% url 'cartas:detalle' p.carta_id %}">{{ p.carta.folio }}</a></td><td>{{ p.carta.ticket }}</td><td>{{ p.carta.registrada|date:"d/m/Y H:i" }}</td>
+        <td>{{ p.get_duracion_display }}</td><td>{{ p.cambios }}</td><td>{% include "cartas/_estado.html" with estado=p.estado texto=p.get_estado_display %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="vacia">Ninguna carta lo incluye.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="h6 fw-bold">Historial de la tabla normal</h2>
+<div class="wd-tabla-caja">
+  <table class="wd-tabla wd-catalogo">
+    <thead><tr><th>Fecha</th><th>Origen</th><th>Carta</th><th>Usuario</th><th>Antes</th><th>Después</th></tr></thead>
+    <tbody>
+    {% for h in movimientos %}
+      <tr><td>{{ h.fecha|date:"d/m/Y H:i" }}</td><td>{{ h.get_origen_display }}</td>
+        <td>{% if h.carta %}<a href="{% url 'cartas:detalle' h.carta_id %}">{{ h.carta.folio }}</a>{% else %}—{% endif %}</td>
+        <td>{{ h.usuario|default:"—" }}</td>
+        <td>{% if h.antes %}CeCo {{ h.antes.centro_coste }} · {{ h.antes.carga_maxima }} L{% if h.antes.fuera_servicio %} · F. SERV.{% endif %}{% else %}(alta){% endif %}</td>
+        <td>CeCo {{ h.despues.centro_coste }} · {{ h.despues.carga_maxima }} L{% if h.despues.fuera_servicio %} · F. SERV.{% endif %}</td></tr>
+    {% empty %}<tr><td colspan="6" class="vacia">Sin movimientos.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
