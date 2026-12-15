@@ -135,7 +135,7 @@ def leer(contenido):
     verticales = _agrupar(np.where(_corrida_maxima(tinta.T) > 0.20 * alto)[0])
     if len(horizontales) < 3 or len(verticales) < 4:
         raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta y vuelve a intentar.")
-    arriba, abajo = horizontales[0], horizontales[-1]
+    arriba = horizontales[0]
 
     # 3. Encabezados: el primer renglón de celdas.
     columnas = {}
