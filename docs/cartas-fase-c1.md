@@ -37,6 +37,31 @@ Catálogos nuevos en el panel (ADMIN): **Combustibles** (ya trae 260000 GAS LP, 
 - Si una carta nueva pide algo para un equipo que ya tenía una partida viva (pendiente, o temporal
   aplicada sin regresar), **gana la nueva**: la anterior queda *Reemplazada por CP-…*.
 
+## Leer la imagen de la carta
+
+En Registrar carta: botón **Leer imagen de la carta…** o copia la imagen (recorte de pantalla o
+escaneo) y pégala en la página con **Ctrl+V**. El portal lee el combustible y la fecha de arriba y
+cada renglón de la tabla (Económico, Ruta, Dotación y las X de los días), y llena la tabla a partir
+del primer renglón vacío. **No guarda nada**: revisas contra la carta, eliges el motivo y guardas.
+
+Funciona con cartas que traen una tabla **con líneas** (como el formato "CARTA PETICION"), derecha y
+nítida. Una foto chueca o borrosa puede leerse mal o no leerse: el portal avisa.
+
+Cómo lo hace (`cartas/ocr.py`): encuentra las líneas de la tabla midiendo la tinta de cada renglón y
+columna de pixeles (numpy), lee los encabezados para saber qué columna es cuál, lee cada celda por
+separado con **Tesseract** (OCR libre que corre en el propio servidor: la imagen no sale de la
+empresa) y para los días no lee la X: mide si hay tinta en el centro de la celda.
+
+### Instalar Tesseract
+
+- **Servidor (Ubuntu):** `sudo apt install tesseract-ocr tesseract-ocr-spa` y luego
+  `sudo /srv/webdm/scripts/actualizar.sh` (instala `numpy` y `pytesseract` de requirements.txt).
+- **Windows (desarrollo):** instala Tesseract de <https://github.com/UB-Mannheim/tesseract/wiki>
+  (marca el idioma *Spanish*), `pip install -r requirements.txt` y en tu `.env`:
+  `TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe`.
+
+Sin Tesseract el resto del módulo funciona; solo el botón avisa que falta.
+
 ## El ciclo de una carta
 
 1. **Registrar** → folio `CP-2026-000001`, partidas *Pendiente*.
@@ -121,4 +146,4 @@ de ZMMR109 desde *Dotaciones ZMMR109 → Importar*.
 ## Siguiente (fase C2)
 
 Lote diario a las 8:45 / 8:50, el `.vbs` de SAP GUI Scripting (necesita la grabación de la macro en
-ZMMR109) y la conciliación con el TXT. Después: pegar la imagen de la carta (OCR) y el reporte (C3).
+ZMMR109) y la conciliación con el TXT. Después: el reporte (C3).

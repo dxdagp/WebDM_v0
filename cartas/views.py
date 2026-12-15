@@ -9,14 +9,16 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
 from solicitudes.normalizar import texto_sap
 
-from . import exportar, importar as importador, reglas
+from . import exportar, importar as importador, ocr, reglas
 from .models import CAMPOS_DIAS, DIAS, Carta, Dotacion, Motivo, PartidaCarta
 
 ROLES_VER = {"DM", "ADMIN", "CONSULTA_CARTAS"}
@@ -71,6 +73,7 @@ def registrar(request):
     _exigir_dm(request)
     contexto = {"columnas": reglas.COLUMNAS, "motivos": Motivo.objects.filter(activo=True),
                 "vacia": [(c, "", "") for c in reglas.CAMPOS_CAPTURA], "cortas": CORTAS,
+                "url_leer_imagen": reverse("cartas:leer_imagen"),
                 "renglones": [], "cabecera": {}, "errores_cabecera": {}, "max_renglones": reglas.MAX_RENGLONES}
     if request.method == "POST":
         cabecera, errores_cabecera = _cabecera(request.POST)
@@ -101,6 +104,28 @@ def _filas_captura(renglones, vacias=10):
     } for r in renglones]
     vacia = {"celdas": [(c, "", "") for c in reglas.CAMPOS_CAPTURA], "cambios": "", "error": ""}
     return filas + [vacia] * max(vacias - len(filas), 1)
+
+
+MAX_IMAGEN = 15 * 1024 * 1024  # 15 MB
+
+
+@login_required
+@require_POST
+def leer_imagen(request):
+    """Lee la imagen de la carta (pegada con Ctrl+V o elegida) y devuelve los renglones en JSON.
+
+    No guarda nada: el JavaScript llena la tabla de captura y DM la revisa antes de guardar.
+    """
+    _exigir_dm(request)
+    imagen = request.FILES.get("imagen")
+    if not imagen:
+        return JsonResponse({"error": "No llegó ninguna imagen."}, status=400)
+    if imagen.size > MAX_IMAGEN:
+        return JsonResponse({"error": "La imagen pesa más de 15 MB."}, status=400)
+    try:
+        return JsonResponse(ocr.leer(imagen.read()))
+    except ocr.NoSePudoLeer as e:
+        return JsonResponse({"error": str(e)}, status=400)
 
 
 # --- Lista y detalle -------------------------------------------------------------------------------

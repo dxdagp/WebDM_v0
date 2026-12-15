@@ -1,0 +1,209 @@
+"""Leer la imagen de una carta petición (pedido de Dave, 14-dic-2026).
+
+Funciona con cartas que traen una TABLA CON LÍNEAS (escaneo o captura de pantalla), como el formato
+"CARTA PETICION <lugar>": arriba el combustible y la FECHA; columnas Económico, Ruta, Dotación y
+Lunes … Domingo con X.
+
+Pasos:
+  1. Blanco y negro: cada pixel es tinta (True) o papel (False). Se usa numpy (matrices rápidas).
+  2. Buscar las líneas de la tabla: un renglón de pixeles con una corrida larga de tinta es una línea
+     horizontal; igual para las verticales. Así salen las celdas.
+  3. Encabezados: se leen con Tesseract (OCR) y dicen qué columna es cuál.
+  4. Económico, Ruta y Dotación: Tesseract lee cada celda por separado (más preciso que la hoja completa).
+  5. Días: no se "lee" la X: se mide cuánta tinta hay en el centro de la celda.
+  6. Arriba de la tabla: se busca el combustible (MAGNA, PREMIUM, DIESEL, GAS LP) y la fecha.
+
+El resultado es solo una PROPUESTA para la tabla de captura: DM la revisa antes de guardar.
+Necesita Tesseract instalado (ver docs/cartas-fase-c1.md).
+"""
+
+import io
+import re
+from datetime import date
+
+from django.conf import settings
+
+from solicitudes.normalizar import texto_sap
+
+try:
+    import numpy as np
+    import pytesseract
+    from PIL import Image, ImageOps
+except ImportError:  # pragma: no cover - se avisa al usarlo
+    np = pytesseract = None
+
+MESES = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE",
+         "NOVIEMBRE", "DICIEMBRE"]
+COMBUSTIBLES = [("GAS LP", "GAS LP"), ("DIESEL", "DIESEL"), ("PREMIUM", "PREMIUM"), ("MAGNA", "MAGNA")]
+DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+# Encabezado leído -> columna. Se compara el inicio de la palabra para tolerar errores del OCR.
+ENCABEZADOS = [("ECON", "equipo"), ("EQUI", "equipo"), ("RUTA", "centro_coste"), ("CECO", "centro_coste"),
+               ("DOTA", "carga_maxima"), ("CARG", "carga_maxima"), ("LUN", "lunes"), ("MAR", "martes"),
+               ("MIE", "miercoles"), ("JUE", "jueves"), ("VIE", "viernes"), ("SAB", "sabado"), ("DOM", "domingo")]
+ORDEN_TIPICO = ["equipo", "centro_coste", "carga_maxima", *DIAS]
+ECONOMICO = re.compile(r"^[A-Z]{1,6}-?\d{2,8}[A-Z]?$")
+MAX_LADO = 3000  # una foto enorme se reduce: más pixeles no mejoran la lectura y tardan más
+
+
+class NoSePudoLeer(Exception):
+    pass
+
+
+def disponible():
+    """True si están instalados pytesseract, numpy y el programa Tesseract."""
+    if pytesseract is None:
+        return False
+    # En Windows Tesseract no suele quedar en el PATH: TESSERACT_CMD en el .env dice dónde está.
+    ruta = getattr(settings, "TESSERACT_CMD", "")
+    if ruta:
+        pytesseract.pytesseract.tesseract_cmd = ruta
+    try:
+        pytesseract.get_tesseract_version()
+    except Exception:
+        return False
+    return True
+
+
+def _corrida_maxima(m):
+    """Para cada renglón de la matriz booleana, la corrida más larga de True seguidos."""
+    # Truco con numpy: los cambios de False->True y True->False marcan dónde empieza y termina cada corrida.
+    rellena = np.pad(m.astype(np.int8), ((0, 0), (1, 1)))
+    cambios = np.diff(rellena, axis=1)
+    resultado = np.zeros(m.shape[0], dtype=int)
+    for i in range(m.shape[0]):
+        inicios, finales = np.where(cambios[i] == 1)[0], np.where(cambios[i] == -1)[0]
+        if len(inicios):
+            resultado[i] = (finales - inicios).max()
+    return resultado
+
+
+def _agrupar(indices, separacion=3):
+    """Varias filas de pixeles seguidas son UNA línea gruesa: se toma su centro."""
+    grupos = []
+    for i in indices:
+        if grupos and i - grupos[-1][-1] <= separacion:
+            grupos[-1].append(i)
+        else:
+            grupos.append([i])
+    return [int(sum(g) / len(g)) for g in grupos]
+
+
+def _celda_ocr(gris, caja, config):
+    x0, y0, x1, y1 = caja
+    margen = 3
+    recorte = gris.crop((x0 + margen, y0 + margen, x1 - margen, y1 - margen))
+    escala = max(1, round(80 / max(1, recorte.height)))  # que la letra mida unos 40-80 pixeles
+    recorte = recorte.resize((recorte.width * escala, recorte.height * escala), Image.LANCZOS)
+    recorte = recorte.point(lambda p: 255 if p > 150 else 0)
+    recorte = ImageOps.expand(recorte, 20, fill=255)
+    return pytesseract.image_to_string(recorte, config=config).strip()
+
+
+def _fecha(texto):
+    m = re.search(r"(\d{1,2})\s*(?:DE\s+)?(" + "|".join(MESES) + r")\s*(?:DE\s+|DEL\s+)?(\d{4})", texto)
+    if m:
+        try:
+            return date(int(m.group(3)), MESES.index(m.group(2)) + 1, int(m.group(1))).isoformat()
+        except ValueError:
+            return ""
+    m = re.search(r"(\d{1,2})[/-](\d{1,2})[/-](\d{4})", texto)
+    if m:
+        try:
+            return date(int(m.group(3)), int(m.group(2)), int(m.group(1))).isoformat()
+        except ValueError:
+            return ""
+    return ""
+
+
+def leer(contenido):
+    """Bytes de la imagen -> {"material", "fecha", "renglones": [...], "avisos": [...]}."""
+    if not disponible():
+        raise NoSePudoLeer("El servidor no tiene instalado Tesseract (el lector de imágenes). Ver la guía.")
+    try:
+        imagen = Image.open(io.BytesIO(contenido))
+        imagen.load()
+    except Exception:
+        raise NoSePudoLeer("No es una imagen (usa PNG o JPG; un PDF se convierte a imagen primero).")
+    imagen = ImageOps.exif_transpose(imagen).convert("L")
+    if max(imagen.size) > MAX_LADO:
+        imagen.thumbnail((MAX_LADO, MAX_LADO))
+    tinta = np.array(imagen) < 160
+    alto, ancho = tinta.shape
+
+    # 2. Líneas de la tabla.
+    horizontales = _agrupar(np.where(_corrida_maxima(tinta) > 0.25 * ancho)[0])
+    verticales = _agrupar(np.where(_corrida_maxima(tinta.T) > 0.20 * alto)[0])
+    if len(horizontales) < 3 or len(verticales) < 4:
+        raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta y vuelve a intentar.")
+    arriba, abajo = horizontales[0], horizontales[-1]
+
+    # 3. Encabezados: el primer renglón de celdas.
+    columnas = {}
+    for i in range(len(verticales) - 1):
+        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7"))
+        for prefijo, campo in ENCABEZADOS:
+            if texto.startswith(prefijo) and campo not in columnas:
+                columnas[campo] = i
+                break
+    avisos = []
+    if "equipo" not in columnas:
+        if len(verticales) - 1 >= len(ORDEN_TIPICO):
+            columnas = {campo: i for i, campo in enumerate(ORDEN_TIPICO)}
+            avisos.append("No leí bien los encabezados: supuse el orden Económico, Ruta, Dotación, Lunes … Domingo.")
+        else:
+            raise NoSePudoLeer("No encontré la columna Económico en la tabla.")
+
+    # 4 y 5. Renglones de datos.
+    renglones = []
+    for r in range(1, len(horizontales) - 1):
+        y0, y1 = horizontales[r], horizontales[r + 1]
+        if y1 - y0 < 8:
+            continue
+
+        def caja(campo):
+            i = columnas[campo]
+            return (verticales[i], y0, verticales[i + 1], y1)
+
+        def vacia(campo):
+            # Solo se mira el centro de la celda: así no cuentan las líneas de la tabla, que en un
+            # escaneo chueco se meten a la celda. La X de los días va centrada.
+            x0, _, x1, _ = caja(campo)
+            ax, ay = (x1 - x0) // 4, (y1 - y0) // 4
+            return tinta[y0 + ay:y1 - ay, x0 + ax:x1 - ax].mean() < 0.02
+
+        if vacia("equipo"):
+            continue
+        equipo = _clave(_celda_ocr(imagen, caja("equipo"),
+                                   "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")).strip("-")
+        if not ECONOMICO.match(equipo):
+            continue
+        fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": ""}
+        if "centro_coste" in columnas and not vacia("centro_coste"):
+            fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7"))
+        if "carga_maxima" in columnas and not vacia("carga_maxima"):
+            fila["carga_maxima"] = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,")
+        for dia in DIAS:
+            fila[dia] = "X" if dia in columnas and not vacia(dia) else ""
+        renglones.append(fila)
+    if not renglones:
+        raise NoSePudoLeer("Encontré la tabla pero ningún económico. Revisa que la imagen se vea nítida.")
+
+    # 6. Lo de arriba de la tabla: combustible y fecha.
+    encabezado = texto_sap(pytesseract.image_to_string(imagen.crop((0, 0, ancho, max(arriba, 1))), lang=_idioma()))
+    material = next((nombre for clave, nombre in COMBUSTIBLES if clave in encabezado), "")
+    if not material:
+        avisos.append("No encontré el combustible arriba de la tabla: escríbelo en la columna Material.")
+    fecha = _fecha(encabezado)
+    return {"material": material, "fecha": fecha, "renglones": renglones, "avisos": avisos}
+
+
+def _clave(texto):
+    return "".join(ch for ch in texto_sap(texto) if ch.isalnum() or ch == "-")
+
+
+def _idioma():
+    """Español si está instalado (acentos y Ñ); si no, el idioma por omisión."""
+    try:
+        return "spa" if "spa" in pytesseract.get_languages(config="") else "eng"
+    except Exception:
+        return "eng"

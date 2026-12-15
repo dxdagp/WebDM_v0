@@ -133,6 +133,11 @@ DATABASES = {
 }
 
 
+# Lector de imágenes de cartas petición (Tesseract). En Ubuntu queda en el PATH y no hace falta.
+# En Windows: TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe en el .env.
+TESSERACT_CMD = env("TESSERACT_CMD", "")
+
+
 # --- Usuarios ---------------------------------------------------------------
 
 # Usamos un modelo de usuario propio desde el primer día. Cambiarlo después de

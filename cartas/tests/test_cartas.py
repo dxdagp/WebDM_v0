@@ -284,3 +284,55 @@ class PermisosTests(Base):
         r = self.client.get(reverse("inicio"))
         self.assertEqual([op["etiqueta"] for op in r.context["menu_grupos"]["Cartas petición"]],
                          ["Registrar carta", "Cartas", "Dotaciones ZMMR109"])
+
+
+def _carta_dibujada():
+    """Una carta sintética: encabezado con combustible y fecha, y una tabla con líneas."""
+    import io as _io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    fuente = ImageFont.load_default(size=22)
+    img = Image.new("L", (1400, 420), 255)
+    dib = ImageDraw.Draw(img)
+    dib.text((30, 20), "DIESEL        FECHA: JUEVES 10 DICIEMBRE 2026", fill=0, font=fuente)
+    titulos = ["Economico", "Ruta", "Dotacion", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo"]
+    xs = [20 + 136 * i for i in range(11)]
+    datos = [["MCV1304", "", "40.000", "", "", "", "X", "", "", ""], ["MCV1309", "", "8.500", "X", "", "", "", "", "", "X"]]
+    ys = [80 + 60 * i for i in range(len(datos) + 2)]
+    for x in xs:
+        dib.line((x, ys[0], x, ys[-1]), fill=0, width=2)
+    for y in ys:
+        dib.line((xs[0], y, xs[-1], y), fill=0, width=2)
+    for fila, textos in enumerate([titulos, *datos]):
+        for col, t in enumerate(textos):
+            x = xs[col] + (60 if t == "X" else 12)  # la X va centrada, como en las cartas reales
+            dib.text((x, ys[fila] + 16), t, fill=0, font=fuente)
+    salida = _io.BytesIO()
+    img.save(salida, format="PNG")
+    return salida.getvalue()
+
+
+class LeerImagenTests(Base):
+    def setUp(self):
+        super().setUp()
+        from cartas import ocr
+
+        if not ocr.disponible():
+            self.skipTest("Tesseract no está instalado en esta máquina.")
+        self.ocr = ocr
+
+    def test_lee_la_tabla_el_combustible_y_la_fecha(self):
+        r = self.ocr.leer(_carta_dibujada())
+        self.assertEqual((r["material"], r["fecha"]), ("DIESEL", "2026-12-10"))
+        self.assertEqual([f["equipo"] for f in r["renglones"]], ["MCV1304", "MCV1309"])
+        self.assertEqual([f["carga_maxima"] for f in r["renglones"]], ["40.000", "8.500"])
+        self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][1][d]], ["lunes", "domingo"])
+
+    def test_pantalla_y_errores(self):
+        self.client.force_login(self.dm)
+        archivo = SimpleUploadedFile("carta.png", _carta_dibujada(), content_type="image/png")
+        r = self.client.post(reverse("cartas:leer_imagen"), {"imagen": archivo}).json()
+        self.assertEqual(len(r["renglones"]), 2)
+        archivo = SimpleUploadedFile("nada.png", b"no soy imagen", content_type="image/png")
+        self.assertIn("No es una imagen", self.client.post(reverse("cartas:leer_imagen"), {"imagen": archivo}).json()["error"])

@@ -53,6 +53,12 @@
       Días: las X son los <strong>únicos</strong> días permitidos. F. serv. y Reserva: X marca, LIBRE quita. Perm.: X = permanente, vacío = temporal. El Centro sale de la tabla.</span>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar renglón</button>
   </div>
+  {# Leer la imagen de la carta (Dave, 14-dic-2026): con el botón o pegando la imagen con Ctrl+V. #}
+  <div class="wd-acciones mb-2">
+    <button type="button" class="btn btn-sm btn-outline-primary" id="leer-imagen">Leer imagen de la carta…</button>
+    <input type="file" id="archivo-imagen" accept="image/*" hidden>
+    <span class="small text-secondary" id="estado-imagen">o copia la imagen (recorte o escaneo) y pégala aquí con Ctrl+V. Llena la tabla; tú la revisas y pones el motivo.</span>
+  </div>
 
   <div class="wd-tabla-caja">
     <table class="wd-tabla wd-tabla-carta">
@@ -74,5 +80,6 @@
   <p class="small text-secondary mt-1">Máximo {{ max_renglones }} renglones. Ctrl+Enter = Guardar. Pasa el ratón sobre un encabezado para ver qué se escribe.</p>
 </form>
 <template id="fila-vacia"><tr class="wd-fila">{% for campo, valor, error in vacia %}<td class="{% if campo in cortas %}corta{% elif campo == 'observacion' %}ancha{% endif %}"><input name="{{ campo }}" value="" autocomplete="off" aria-label="{{ campo }}"></td>{% endfor %}<td class="auto" data-auto="cambios">—</td><td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td></tr></template>
+{{ url_leer_imagen|json_script:"url-leer-imagen" }}
 {% endblock %}
 {% block scripts %}<script src="{% static 'js/cartas.js' %}"></script>{% endblock %}
