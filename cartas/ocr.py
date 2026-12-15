@@ -17,6 +17,7 @@ El resultado es solo una PROPUESTA para la tabla de captura: DM la revisa antes 
 Necesita Tesseract instalado (ver docs/cartas-fase-c1.md).
 """
 
+import difflib
 import io
 import re
 from datetime import date
@@ -40,6 +41,9 @@ DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
 ENCABEZADOS = [("ECON", "equipo"), ("EQUI", "equipo"), ("RUTA", "centro_coste"), ("CECO", "centro_coste"),
                ("DOTA", "carga_maxima"), ("CARG", "carga_maxima"), ("LUN", "lunes"), ("MAR", "martes"),
                ("MIE", "miercoles"), ("JUE", "jueves"), ("VIE", "viernes"), ("SAB", "sabado"), ("DOM", "domingo")]
+NOMBRES_COMPLETOS = [("ECONOMICO", "equipo"), ("RUTA", "centro_coste"), ("DOTACION", "carga_maxima"),
+                     ("LUNES", "lunes"), ("MARTES", "martes"), ("MIERCOLES", "miercoles"), ("JUEVES", "jueves"),
+                     ("VIERNES", "viernes"), ("SABADO", "sabado"), ("DOMINGO", "domingo")]
 ORDEN_TIPICO = ["equipo", "centro_coste", "carga_maxima", *DIAS]
 ECONOMICO = re.compile(r"^[A-Z]{1,6}-?\d{2,8}[A-Z]?$")
 MAX_LADO = 3000  # una foto enorme se reduce: más pixeles no mejoran la lectura y tardan más
@@ -141,17 +145,30 @@ def leer(contenido):
     columnas = {}
     for i in range(len(verticales) - 1):
         texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7"))
-        for prefijo, campo in ENCABEZADOS:
-            if texto.startswith(prefijo) and campo not in columnas:
-                columnas[campo] = i
-                break
+        campo = campo_de_encabezado(texto)
+        if campo and campo not in columnas:
+            columnas[campo] = i
     avisos = []
+    total = len(verticales) - 1
     if "equipo" not in columnas:
-        if len(verticales) - 1 >= len(ORDEN_TIPICO):
-            columnas = {campo: i for i, campo in enumerate(ORDEN_TIPICO)}
-            avisos.append("No leí bien los encabezados: supuse el orden Económico, Ruta, Dotación, Lunes … Domingo.")
-        else:
+        if total < len(ORDEN_TIPICO):
             raise NoSePudoLeer("No encontré la columna Económico en la tabla.")
+        columnas = {campo: i for i, campo in enumerate(ORDEN_TIPICO)}
+        avisos.append("No leí bien los encabezados: supuse el orden Económico, Ruta, Dotación, Lunes … Domingo.")
+    # Un día que no se reconoció (por ejemplo "Jueves" leído como "tueves"): si los días que sí se
+    # reconocieron están seguidos, el que falta se deduce por su lugar (Lunes, Martes, … en orden).
+    encontrados = [(DIAS.index(d), columnas[d]) for d in DIAS if d in columnas]
+    if encontrados and len(encontrados) < len(DIAS):
+        n, i = encontrados[0]
+        inicio = i - n  # columna donde estaría el Lunes
+        if all(col == inicio + k for k, col in encontrados) and inicio + 6 < total:
+            deducidos = [d for d in DIAS if d not in columnas]
+            for d in deducidos:
+                columnas[d] = inicio + DIAS.index(d)
+            avisos.append("Deduje por su lugar la columna de: " + ", ".join(deducidos) + ". Revisa las X.")
+    faltan = [d for d in DIAS if d not in columnas]
+    if faltan:
+        avisos.append("No encontré la columna de: " + ", ".join(faltan) + ". Marca esas X a mano.")
 
     # 4 y 5. Renglones de datos.
     renglones = []
@@ -195,6 +212,22 @@ def leer(contenido):
         avisos.append("No encontré el combustible arriba de la tabla: escríbelo en la columna Material.")
     fecha = _fecha(encabezado)
     return {"material": material, "fecha": fecha, "renglones": renglones, "avisos": avisos}
+
+
+def campo_de_encabezado(texto):
+    """'ECONOMICO' -> 'equipo', 'TUEVES' -> 'jueves'. Tolera errores del OCR comparando por parecido."""
+    if not texto:
+        return None
+    for prefijo, campo in ENCABEZADOS:
+        if texto.startswith(prefijo):
+            return campo
+    # difflib mide qué tan parecidas son dos palabras (0 a 1). "TUEVES" vs "JUEVES" = 0.83.
+    mejor, parecido = None, 0.0
+    for nombre, campo in NOMBRES_COMPLETOS:
+        r = difflib.SequenceMatcher(None, texto[:len(nombre) + 2], nombre).ratio()
+        if r > parecido:
+            mejor, parecido = campo, r
+    return mejor if parecido >= 0.7 else None
 
 
 def _clave(texto):

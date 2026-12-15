@@ -296,7 +296,7 @@ def _carta_dibujada():
     img = Image.new("L", (1400, 420), 255)
     dib = ImageDraw.Draw(img)
     dib.text((30, 20), "DIESEL        FECHA: JUEVES 10 DICIEMBRE 2026", fill=0, font=fuente)
-    titulos = ["Economico", "Ruta", "Dotacion", "Lunes", "Martes", "Miercoles", "Jueves", "Viernes", "Sabado", "Domingo"]
+    titulos = ["Economico", "Ruta", "Dotacion", "Lunes", "Martes", "Miercoles", "tueves", "Viernes", "Sabado", "Domingo"]
     xs = [20 + 136 * i for i in range(11)]
     datos = [["MCV1304", "", "40.000", "", "", "", "X", "", "", ""], ["MCV1309", "", "8.500", "X", "", "", "", "", "", "X"]]
     ys = [80 + 60 * i for i in range(len(datos) + 2)]
@@ -311,6 +311,17 @@ def _carta_dibujada():
     salida = _io.BytesIO()
     img.save(salida, format="PNG")
     return salida.getvalue()
+
+
+class EncabezadosTests(TestCase):
+    def test_tolera_errores_del_ocr(self):
+        from cartas.ocr import campo_de_encabezado
+
+        # "Jueves" leído como "tueves" en una PC con Tesseract en inglés (15-dic-2026).
+        casos = {"TUEVES": "jueves", "ECONOMICO": "equipo", "ECONOMIC0": "equipo", "MIERCOLES": "miercoles",
+                 "5ABADO": "sabado", "DOTACION": "carga_maxima", "": None, "XYZ": None}
+        for texto, campo in casos.items():
+            self.assertEqual(campo_de_encabezado(texto), campo, texto)
 
 
 class LeerImagenTests(Base):
@@ -328,6 +339,7 @@ class LeerImagenTests(Base):
         self.assertEqual([f["equipo"] for f in r["renglones"]], ["MCV1304", "MCV1309"])
         self.assertEqual([f["carga_maxima"] for f in r["renglones"]], ["40.000", "8.500"])
         self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][1][d]], ["lunes", "domingo"])
+        self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][0][d]], ["jueves"])  # "tueves" = Jueves
 
     def test_pantalla_y_errores(self):
         self.client.force_login(self.dm)
