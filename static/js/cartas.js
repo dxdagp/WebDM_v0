@@ -126,6 +126,26 @@
   }
 
   boton.addEventListener("click", function () { archivo.click(); });
+  // Botón "Pegar imagen del portapapeles" (Dave, 15-dic-2026). navigator.clipboard.read() solo existe
+  // en https o en localhost, y el navegador pide permiso la primera vez. Si no se puede, queda Ctrl+V.
+  var pegarBoton = document.getElementById("pegar-imagen");
+  pegarBoton.addEventListener("click", function () {
+    if (!navigator.clipboard || !navigator.clipboard.read) {
+      avisar("Este navegador no deja leer el portapapeles con un botón: haz clic en la página y presiona Ctrl+V.", true);
+      return;
+    }
+    navigator.clipboard.read().then(function (items) {
+      for (var i = 0; i < items.length; i++) {
+        var tipo = items[i].types.filter(function (t) { return t.indexOf("image/") === 0; })[0];
+        if (tipo) {
+          return items[i].getType(tipo).then(function (blob) { leer(new File([blob], "carta.png", { type: tipo })); });
+        }
+      }
+      avisar("No hay una imagen en el portapapeles. Copia la carta (Win+Shift+S o clic derecho → Copiar imagen).", true);
+    }).catch(function () {
+      avisar("El navegador no dio permiso de leer el portapapeles: presiona Ctrl+V sobre la página.", true);
+    });
+  });
   archivo.addEventListener("change", function () { if (archivo.files[0]) leer(archivo.files[0]); });
   // Ctrl+V con una imagen en el portapapeles, en cualquier parte de la página.
   document.addEventListener("paste", function (e) {
