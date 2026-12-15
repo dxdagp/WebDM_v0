@@ -5,7 +5,6 @@
     <input name="{{ campo }}" value="{{ valor }}" autocomplete="off" aria-label="{{ campo }}">
     {% if error %}<span class="error-celda">{{ error }}</span>{% endif %}
   </td>
-  {% if campo == "material" %}<td class="auto" data-auto="actual">{{ fila.actual|default:"—" }}</td>{% endif %}
   {% endfor %}
   <td class="auto{% if fila.error %} con-error{% endif %}" data-auto="cambios">{% if fila.error %}<span class="error-celda">{{ fila.error }}</span>{% else %}{{ fila.cambios|default:"—" }}{% endif %}</td>
   <td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td>

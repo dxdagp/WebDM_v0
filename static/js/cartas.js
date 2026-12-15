@@ -3,8 +3,7 @@
  *
  *   - Pegar desde Excel: un bloque con tabuladores y saltos de línea se reparte en las celdas,
  *     empezando en la celda donde pegas. Si faltan renglones, se agregan solos.
- *   - "Hoy en la tabla": al escribir el Económico y el Material, pregunta al servidor qué tiene la
- *     tabla de dotaciones (/cartas/buscar/). Es solo ayuda visual: al guardar, el servidor revisa todo.
+ *   - Al guardar, el servidor revisa todo y marca en rojo lo que hay que corregir.
  *   - Quitar: vacía el renglón (un renglón vacío no se guarda).
  */
 (function () {
@@ -14,7 +13,6 @@
   if (!form) return;
   var cuerpo = document.getElementById("filas");
   var plantilla = document.getElementById("fila-vacia");
-  var urlBuscar = JSON.parse(document.getElementById("url-buscar").textContent);
 
   function filas() { return Array.prototype.slice.call(cuerpo.querySelectorAll("tr.wd-fila")); }
   function campos(fila) { return Array.prototype.slice.call(fila.querySelectorAll("input")); }
@@ -24,27 +22,6 @@
   function agregarFila() {
     cuerpo.insertAdjacentHTML("beforeend", plantilla.innerHTML);
     return filas()[filas().length - 1];
-  }
-
-  // Lo que tiene hoy la tabla de dotaciones para el Económico + Material (+ Centro, si se escribió).
-  var temporizador = new WeakMap();
-  function consultar(fila) {
-    clearTimeout(temporizador.get(fila));
-    temporizador.set(fila, setTimeout(function () {
-      var equipo = campo(fila, "equipo").value.trim(), material = campo(fila, "material").value.trim();
-      if (!equipo || !material) { auto(fila, "actual", "—"); return; }
-      var url = urlBuscar + "?equipo=" + encodeURIComponent(equipo) + "&material=" + encodeURIComponent(material) +
-                "&centro=" + encodeURIComponent(campo(fila, "centro").value.trim());
-      fetch(url, { credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
-        .then(function (datos) {
-          var rs = datos.renglones;
-          if (!rs.length) { auto(fila, "actual", "No existe en la tabla (si ya lo creaste en SAP: X en Alta)"); return; }
-          if (rs.length > 1) { auto(fila, "actual", "En varios Centros: " + rs.map(function (r) { return r.centro; }).join(", ")); return; }
-          auto(fila, "actual", rs[0].centro + " · " + rs[0].actual);
-        })
-        .catch(function () { auto(fila, "actual", "—"); });
-    }, 250));
   }
 
   function pegar(evento) {
@@ -63,7 +40,6 @@
         var el = celdas[inicial + j];
         if (el) el.value = valor.trim();
       });
-      consultar(destino);
     });
     hayCambios = true;
   }
@@ -73,15 +49,11 @@
   form.addEventListener("submit", function () { hayCambios = false; });
 
   cuerpo.addEventListener("paste", pegar);
-  cuerpo.addEventListener("input", function (e) {
-    hayCambios = true;
-    if (/^(equipo|material|centro)$/.test(e.target.name)) consultar(e.target.closest("tr.wd-fila"));
-  });
+  cuerpo.addEventListener("input", function () { hayCambios = true; });
   cuerpo.addEventListener("click", function (e) {
     if (!e.target.matches("[data-quitar]")) return;
     var fila = e.target.closest("tr.wd-fila");
     campos(fila).forEach(function (el) { el.value = ""; });
-    auto(fila, "actual", "—");
     auto(fila, "cambios", "—");
     hayCambios = true;
   });

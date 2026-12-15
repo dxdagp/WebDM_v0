@@ -69,17 +69,25 @@ class ReglasTests(Base):
         self.assertIn("X en Alta", r.errores["equipo"])
 
     def test_alta_pide_ceco_y_carga_y_se_guarda_en_la_tabla(self):
-        (r,) = reglas.revisar([renglon(centro="MTCU", equipo="MCV9999", material="MAGNA", alta="X")])
+        (r,) = reglas.revisar([renglon(equipo="MCV9999", material="MAGNA", alta="X")])
         self.assertIn("centro_coste", r.errores)
         self.assertIn("carga_maxima", r.errores)
-        carta = self.carta(renglon(centro="MTCU", equipo="MCV9999", material="MAGNA", alta="X", centro_coste="CC9",
+        # Sin columna Centro: sale de la Ruta (CC100 ya está en MTCU).
+        carta = self.carta(renglon(equipo="MCV9999", material="MAGNA", alta="X", centro_coste="CC100",
                                    carga_maxima="25", lunes="X"))
         d = Dotacion.objects.get(equipo="MCV9999")
-        self.assertEqual((d.carga_maxima, d.lunes, d.martes, d.origen), (Decimal("25.000"), True, False, "CARTA"))
+        self.assertEqual((d.centro, d.carga_maxima, d.lunes, d.martes, d.origen), ("MTCU", Decimal("25.000"), True, False, "CARTA"))
         p = carta.partidas.get()
         self.assertTrue(p.es_alta)
         self.assertEqual(p.duracion, "P")
         self.assertEqual(d.historial.get().origen, HistorialDotacion.Origen.ALTA_CARTA)
+
+    def test_alta_con_ruta_nueva_toma_el_centro_del_sustituido(self):
+        carta = self.carta(renglon(equipo="MCV9999", material="MAGNA", alta="X", centro_coste="CC777", carga_maxima="5",
+                                   sustituye_a="MCV1304"))
+        self.assertEqual(carta.partidas.first().dotacion.centro, "MTCU")
+        (r,) = reglas.revisar([renglon(equipo="MCV8888", material="MAGNA", alta="X", centro_coste="CC888", carga_maxima="5")])
+        self.assertIn("Centro", r.errores["centro_coste"])
 
     def test_alta_de_un_equipo_que_ya_existe(self):
         (r,) = reglas.revisar([renglon(equipo="MCV1304", material="MAGNA", alta="X", centro_coste="C", carga_maxima="1")])
@@ -88,12 +96,12 @@ class ReglasTests(Base):
     def test_centro_ambiguo(self):
         Dotacion.objects.create(centro="MTTU", equipo="MCV1304", combustible=self.magna, centro_coste="C", carga_maxima=1)
         (r,) = reglas.revisar([renglon(equipo="MCV1304", material="MAGNA")])
-        self.assertIn("varios Centros", r.errores["centro"])
+        self.assertIn("varios Centros", r.errores["equipo"])
 
     def test_sustitucion_con_bloqueo_crea_partida_del_sustituido(self):
         self.d1309.fuera_servicio = True
         self.d1309.save()
-        carta = self.carta(renglon(equipo="MCV1309", material="MAGNA", sustituye_a="MCV1304", bloquear="X"))
+        carta = self.carta(renglon(equipo="MCV1309", material="MAGNA", sustituye_a="MCV1304", bloquear="X", permanente="X"))
         nueva, bloqueo = carta.partidas.order_by("numero")
         self.assertEqual((nueva.duracion, nueva.nuevo["fuera_servicio"], nueva.sustituye_a), ("P", False, self.d1304))
         self.assertEqual((bloqueo.dotacion, bloqueo.nuevo["fuera_servicio"], bloqueo.bloqueo_de), (self.d1304, True, nueva))
@@ -102,9 +110,14 @@ class ReglasTests(Base):
         carta = self.carta(renglon(equipo="MCV1309", material="MAGNA", sustituye_a="MCV1304"))
         self.assertEqual(carta.partidas.count(), 1)
 
-    def test_sustitucion_temporal_es_error(self):
-        (r,) = reglas.revisar([renglon(equipo="MCV1309", material="MAGNA", sustituye_a="MCV1304", duracion="T")])
-        self.assertIn("permanente", r.errores["duracion"])
+    def test_sustitucion_temporal_bloquea_temporalmente(self):
+        # El eco se queda en taller y el que lo sustituye no se queda en esa ruta (Dave, 15-dic-2026).
+        carta = self.carta(renglon(equipo="MCV1309", material="MAGNA", sustituye_a="MCV1304", bloquear="X"))
+        self.assertEqual([p.duracion for p in carta.partidas.all()], ["T", "T"])
+        reglas.marcar_aplicadas([carta], self.dm)
+        self.d1304.refresh_from_db()
+        self.assertFalse(self.d1304.fuera_servicio)  # temporal: la tabla normal no cambia
+        self.assertEqual(len(list(reglas.filas_sap([carta], "regresar"))), 2)
 
     def test_renglon_repetido(self):
         rs = reglas.revisar([renglon(equipo="MCV1304", material="MAGNA"), renglon(equipo="MCV1304", material="260073")])
@@ -141,7 +154,7 @@ class CicloTests(Base):
         self.assertEqual(list(reglas.filas_sap([carta], "regresar")), [])
 
     def test_aplicar_permanente_cambia_la_base_con_historial(self):
-        carta = self.carta(renglon(equipo="MCV1304", material="MAGNA", centro_coste="CC200", duracion="P"))
+        carta = self.carta(renglon(equipo="MCV1304", material="MAGNA", centro_coste="CC200", permanente="X"))
         reglas.marcar_aplicadas([carta], self.dm)
         self.d1304.refresh_from_db()
         self.assertEqual(self.d1304.centro_coste, "CC200")
@@ -215,7 +228,7 @@ class PantallasTests(Base):
 
     def test_registrar_con_error_no_guarda(self):
         datos = {"ticket": "1", "fecha_carta": "2026-12-10", "motivo": self.motivo.pk, **{c: "" for c in reglas.CAMPOS_CAPTURA}}
-        datos.update(equipo="NOEXISTE", material="MAGNA", centro="MTCU")
+        datos.update(equipo="NOEXISTE", material="MAGNA")
         r = self.client.post(reverse("cartas:registrar"), datos)
         self.assertContains(r, "X en Alta")
         self.assertFalse(Carta.objects.exists())
@@ -238,9 +251,7 @@ class PantallasTests(Base):
         carta.refresh_from_db()
         self.assertEqual(carta.estado, Carta.Estado.RECHAZADA)
 
-    def test_buscar_y_dotacion_e_importar(self):
-        r = self.client.get(reverse("cartas:buscar") + "?equipo=mcv1304&material=magna").json()
-        self.assertEqual(r["renglones"][0]["centro"], "MTCU")
+    def test_dotacion_e_importar(self):
         self.assertContains(self.client.get(reverse("cartas:dotacion") + "?equipo=1309"), "MCV1309")
         self.assertContains(self.client.get(reverse("cartas:historial", args=[self.d1304.pk])), "MCV1304")
         archivo = SimpleUploadedFile("z.txt", ImportarTests.TXT.encode("utf-8"))

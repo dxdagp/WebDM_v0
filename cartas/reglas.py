@@ -7,7 +7,10 @@ Cómo se lee un renglón capturado (pedido de Dave, 14-dic-2026):
   - Días: si algún día trae X, esos son los ÚNICOS días permitidos; los demás quedan sin permiso.
   - Fuera de servicio y Reserva: X = marcar, LIBRE = quitar, vacío = no se toca.
   - Ruta = Centro de coste.
-  - Centro vacío: se busca el equipo + material en la tabla; si está en un solo Centro, se toma ese.
+  - El Centro no se captura (Dave, 15-dic-2026): sale de la tabla por equipo + material. En un alta,
+    de la Ruta (el Centro donde ya está ese centro de coste) o del equipo al que sustituye.
+  - Perm.: X = permanente; vacío = temporal. Una sustitución puede ser temporal o permanente, y el
+    bloqueo del sustituido dura lo mismo que la sustitución.
 """
 
 from dataclasses import dataclass, field
@@ -24,7 +27,6 @@ from .models import (CAMPOS_DIAS, CAMPOS_VALOR, DIAS, Carta, Combustible, Contad
 
 # Columnas de la tabla de captura, en orden. (campo, encabezado, ayuda)
 COLUMNAS = [
-    ("centro", "Centro", "Vacío = el de la tabla"),
     ("equipo", "Económico", ""),
     ("material", "Material", "Código o nombre: 260073 o MAGNA"),
     ("centro_coste", "Ruta (CeCo)", "Vacío = sin cambio"),
@@ -32,9 +34,9 @@ COLUMNAS = [
     ("fuera_servicio", "F. serv.", "X / LIBRE"),
     *[(campo, corto, nombre) for campo, corto, nombre in DIAS],
     ("reserva", "Reserva", "X / LIBRE"),
-    ("duracion", "T/P", "T = temporal (vacío), P = permanente"),
+    ("permanente", "Perm.", "X = permanente; vacío = temporal"),
     ("sustituye_a", "Sustituye a", "Económico sustituido"),
-    ("bloquear", "Bloquear sust.", "X = fuera de servicio al sustituido"),
+    ("bloquear", "Bloquear sust.", "X = el sustituido queda fuera de servicio (por ejemplo, se queda en taller)"),
     ("alta", "Alta", "X = ya lo creé en SAP"),
     ("observacion", "Observación", ""),
 ]
@@ -139,16 +141,6 @@ class Renglon:
     def vacio(self):
         return not any(str(v).strip() for v in self.datos.values())
 
-    @property
-    def actual(self):
-        """Lo que tiene hoy la tabla espejo, para mostrarlo junto al renglón."""
-        if not self.dotacion:
-            return ""
-        d = self.dotacion
-        estado = " · FUERA DE SERVICIO" if d.fuera_servicio else ""
-        reserva = " · RESERVA" if d.reserva else ""
-        return f"CeCo {d.centro_coste} · {d.carga_maxima:.3f} L · {d.dias_texto()}{estado}{reserva}"
-
 
 def renglones_de_post(post):
     """Toma las columnas del formulario (una lista por campo, en el orden de la tabla) y arma renglones."""
@@ -171,15 +163,38 @@ def _buscar_dotacion(r, centro, comb):
     if len(encontrados) == 1:
         return encontrados[0], encontrados[0].centro
     if len(encontrados) > 1:
-        r.errores["centro"] = "Está en varios Centros (" + ", ".join(d.centro for d in encontrados) + "): escribe el Centro."
+        r.errores["equipo"] = ("Está en varios Centros (" + ", ".join(d.centro for d in encontrados)
+                               + ") con ese material: revisa la tabla de dotaciones.")
     return None, ""
+
+
+def _sustituido(d, comb):
+    """El equipo sustituido, con el mismo material. Si está en varios Centros, el del equipo que entra."""
+    candidatos = list(Dotacion.objects.filter(equipo=d["sustituye_a"], combustible=comb))
+    mismos = [c for c in candidatos if c.centro == d["centro"]]
+    if len(mismos) == 1:
+        return mismos[0]
+    return candidatos[0] if len(candidatos) == 1 else None
+
+
+def _centro_de_alta(d, comb):
+    """El Centro de un alta (no se captura): el de su Ruta, o si no, el del equipo al que sustituye."""
+    centros = set(Dotacion.objects.filter(centro_coste=d["centro_coste"]).values_list("centro", flat=True))
+    if len(centros) == 1:
+        return centros.pop()
+    if d["sustituye_a"]:
+        sust = _sustituido(d, comb)
+        if sust:
+            return sust.centro
+    return ""
 
 
 def revisar(renglones):
     """Valida cada renglón y calcula cómo debe quedar. No guarda nada. Devuelve la misma lista."""
     for r in renglones:
         d = r.datos
-        for campo in ("centro", "equipo", "material", "centro_coste", "sustituye_a", "duracion"):
+        d.setdefault("centro", "")  # no se captura: se toma de la tabla (también lo usan las pruebas)
+        for campo in ("centro", "equipo", "material", "centro_coste", "sustituye_a"):
             d[campo] = texto_sap(d[campo])
         d["observacion"] = texto_sap(d["observacion"])[:200]
         if not d["equipo"]:
@@ -196,7 +211,7 @@ def revisar(renglones):
         if error:
             r.errores["carga_maxima"] = error
         marcas = {}
-        for campo in ("fuera_servicio", "reserva", "bloquear", "alta", *CAMPOS_DIAS):
+        for campo in ("fuera_servicio", "reserva", "permanente", "bloquear", "alta", *CAMPOS_DIAS):
             libre = campo in ("fuera_servicio", "reserva")
             marcas[campo], error = marca(d[campo], permite_libre=libre)
             d[campo] = marcas[campo]
@@ -204,22 +219,14 @@ def revisar(renglones):
                 r.errores[campo] = error
         r.alta, r.bloquear = marcas["alta"] == "X", marcas["bloquear"] == "X"
 
-        if d["duracion"] in ("", "T", "TEMPORAL"):
-            r.duracion = PartidaCarta.Duracion.TEMPORAL
-        elif d["duracion"] in ("P", "PERMANENTE"):
-            r.duracion = PartidaCarta.Duracion.PERMANENTE
-        else:
-            r.errores["duracion"] = "Escribe T (temporal) o P (permanente)."
-        # Un alta y una sustitución siempre son permanentes (cambian la tabla normal).
-        if (r.alta or d["sustituye_a"]) and r.duracion == PartidaCarta.Duracion.TEMPORAL:
-            if d["duracion"]:
-                r.errores["duracion"] = "Un alta o una sustitución es permanente: escribe P."
+        r.duracion = PartidaCarta.Duracion.PERMANENTE if marcas["permanente"] == "X" else PartidaCarta.Duracion.TEMPORAL
+        if r.alta:  # un alta entra a la tabla normal
             r.duracion = PartidaCarta.Duracion.PERMANENTE
 
         if r.errores.get("equipo") or r.errores.get("material") or r.errores.get("centro"):
             continue
         r.dotacion, centro = _buscar_dotacion(r, d["centro"], r.comb)
-        if r.errores.get("centro"):
+        if r.errores.get("equipo"):
             continue
         d["centro"] = centro or d["centro"]
 
@@ -227,18 +234,19 @@ def revisar(renglones):
             if r.dotacion:
                 r.errores["alta"] = "Ya existe en la tabla de dotaciones: quita la X de Alta."
                 continue
-            if not d["centro"]:
-                r.errores["centro"] = "Para darlo de alta escribe el Centro."
             if not d["centro_coste"]:
                 r.errores["centro_coste"] = "Para darlo de alta escribe la Ruta (centro de coste)."
             if carga is None and not r.errores.get("carga_maxima"):
                 r.errores["carga_maxima"] = "Para darlo de alta escribe la dotación."
+            d["centro"] = d["centro"] or _centro_de_alta(d, r.comb)
+            if not d["centro"] and not r.errores.get("centro_coste"):
+                r.errores["centro_coste"] = ("No sé a qué Centro va: esa ruta no está en la tabla (o está en varios Centros) "
+                                             "y no sustituye a un equipo de la tabla.")
             if r.errores:
                 continue
             base = {"centro_coste": "", "carga_maxima": "0.000", **{c: False for c in ("fuera_servicio", *CAMPOS_DIAS, "reserva")}}
         elif not r.dotacion:
-            r.errores["equipo"] = ("No existe en la tabla de dotaciones" + (f" del Centro {d['centro']}" if d["centro"] else "")
-                                   + ". Si ya lo creaste en SAP, escribe X en Alta.")
+            r.errores["equipo"] = "No existe en la tabla de dotaciones con ese material. Si ya lo creaste en SAP, escribe X en Alta."
             continue
         else:
             base = r.dotacion.valores()
@@ -260,9 +268,9 @@ def revisar(renglones):
             if d["sustituye_a"] == d["equipo"]:
                 r.errores["sustituye_a"] = "Un equipo no se sustituye a sí mismo."
             else:
-                r.sustituido = Dotacion.objects.filter(centro=d["centro"], equipo=d["sustituye_a"], combustible=r.comb).first()
+                r.sustituido = _sustituido(d, r.comb)
                 if not r.sustituido:
-                    r.errores["sustituye_a"] = f"{d['sustituye_a']} no está en la tabla con el Centro {d['centro']} y ese material."
+                    r.errores["sustituye_a"] = f"{d['sustituye_a']} no está en la tabla con ese material."
             nuevo["fuera_servicio"] = False  # el equipo que entra queda habilitado
         elif r.bloquear:
             r.errores["bloquear"] = "Bloquear solo aplica si escribes a quién sustituye."
@@ -352,7 +360,7 @@ def guardar(cabecera, renglones, usuario):
             nuevo = {**base, "fuera_servicio": True}
             numero_partida += 10
             b = PartidaCarta.objects.create(
-                carta=carta, numero=numero_partida, dotacion=r.sustituido, duracion=PartidaCarta.Duracion.PERMANENTE,
+                carta=carta, numero=numero_partida, dotacion=r.sustituido, duracion=r.duracion,  # dura lo que la sustitución
                 antes=base, nuevo=nuevo, cambios=resumen(base, nuevo), bloqueo_de=p,
                 observacion=f"SUSTITUIDO POR {r.datos['equipo']}")
             _reemplazar(b, tocadas)

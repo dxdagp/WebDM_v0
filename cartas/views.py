@@ -10,9 +10,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count
-from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils.dateparse import parse_date
 from django.views.decorators.http import require_POST
 
@@ -23,7 +21,7 @@ from .models import CAMPOS_DIAS, DIAS, Carta, Dotacion, Motivo, PartidaCarta
 
 ROLES_VER = {"DM", "ADMIN", "CONSULTA_CARTAS"}
 # Columnas angostas de la captura (casillas X y T/P).
-CORTAS = ["fuera_servicio", *CAMPOS_DIAS, "reserva", "duracion", "bloquear", "alta"]
+CORTAS = ["fuera_servicio", *CAMPOS_DIAS, "reserva", "permanente", "bloquear", "alta"]
 POR_PAGINA = 1000
 
 
@@ -73,7 +71,6 @@ def registrar(request):
     _exigir_dm(request)
     contexto = {"columnas": reglas.COLUMNAS, "motivos": Motivo.objects.filter(activo=True),
                 "vacia": [(c, "", "") for c in reglas.CAMPOS_CAPTURA], "cortas": CORTAS,
-                "url_buscar": reverse("cartas:buscar"),
                 "renglones": [], "cabecera": {}, "errores_cabecera": {}, "max_renglones": reglas.MAX_RENGLONES}
     if request.method == "POST":
         cabecera, errores_cabecera = _cabecera(request.POST)
@@ -100,27 +97,10 @@ def _filas_captura(renglones, vacias=10):
     """Para la plantilla: cada renglón como lista de celdas (campo, valor, error) + lo automático."""
     filas = [{
         "celdas": [(c, r.datos.get(c, ""), r.errores.get(c, "")) for c in reglas.CAMPOS_CAPTURA],
-        "actual": r.actual, "cambios": "" if r.errores else r.cambios, "error": r.errores.get(""),
+        "cambios": "" if r.errores else r.cambios, "error": r.errores.get(""),
     } for r in renglones]
-    vacia = {"celdas": [(c, "", "") for c in reglas.CAMPOS_CAPTURA], "actual": "", "cambios": "", "error": ""}
+    vacia = {"celdas": [(c, "", "") for c in reglas.CAMPOS_CAPTURA], "cambios": "", "error": ""}
     return filas + [vacia] * max(vacias - len(filas), 1)
-
-
-@login_required
-def buscar(request):
-    """JSON para la tabla de captura: qué tiene hoy la tabla espejo para un equipo + material."""
-    _exigir_dm(request)
-    equipo = texto_sap(request.GET.get("equipo"))
-    comb, _ = reglas.combustible(request.GET.get("material", ""))
-    centro = texto_sap(request.GET.get("centro"))
-    if not equipo or not comb:
-        return JsonResponse({"renglones": []})
-    filas = Dotacion.objects.filter(equipo=equipo, combustible=comb)
-    if centro:
-        filas = filas.filter(centro=centro)
-    return JsonResponse({"renglones": [
-        {"centro": d.centro, "actual": reglas.Renglon(linea=0, datos={}, dotacion=d).actual} for d in filas[:10]
-    ]})
 
 
 # --- Lista y detalle -------------------------------------------------------------------------------

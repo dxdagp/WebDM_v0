@@ -50,7 +50,7 @@
 
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <span class="text-secondary small">Pega desde Excel (puedes empezar en cualquier columna). <strong>Celda vacía = lo que tiene la tabla de dotaciones.</strong>
-      Días: las X son los <strong>únicos</strong> días permitidos. F. serv. y Reserva: X marca, LIBRE quita. T/P vacío = temporal.</span>
+      Días: las X son los <strong>únicos</strong> días permitidos. F. serv. y Reserva: X marca, LIBRE quita. Perm.: X = permanente, vacío = temporal. El Centro sale de la tabla.</span>
     <button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar renglón</button>
   </div>
 
@@ -58,7 +58,7 @@
     <table class="wd-tabla wd-tabla-carta">
       <thead>
         <tr>
-          {% for campo, titulo, ayuda in columnas %}<th{% if ayuda %} title="{{ ayuda }}"{% endif %}>{{ titulo }}</th>{% if campo == "material" %}<th class="auto">Hoy en la tabla</th>{% endif %}{% endfor %}
+          {% for campo, titulo, ayuda in columnas %}<th{% if ayuda %} title="{{ ayuda }}"{% endif %}>{{ titulo }}</th>{% endfor %}
           <th class="auto">Cambios</th><th class="auto">Acción</th>
         </tr>
       </thead>
@@ -73,7 +73,6 @@
   </div>
   <p class="small text-secondary mt-1">Máximo {{ max_renglones }} renglones. Ctrl+Enter = Guardar. Pasa el ratón sobre un encabezado para ver qué se escribe.</p>
 </form>
-<template id="fila-vacia"><tr class="wd-fila">{% for campo, valor, error in vacia %}<td class="{% if campo in cortas %}corta{% elif campo == 'observacion' %}ancha{% endif %}"><input name="{{ campo }}" value="" autocomplete="off" aria-label="{{ campo }}"></td>{% if campo == "material" %}<td class="auto" data-auto="actual">—</td>{% endif %}{% endfor %}<td class="auto" data-auto="cambios">—</td><td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td></tr></template>
-{{ url_buscar|json_script:"url-buscar" }}
+<template id="fila-vacia"><tr class="wd-fila">{% for campo, valor, error in vacia %}<td class="{% if campo in cortas %}corta{% elif campo == 'observacion' %}ancha{% endif %}"><input name="{{ campo }}" value="" autocomplete="off" aria-label="{{ campo }}"></td>{% endfor %}<td class="auto" data-auto="cambios">—</td><td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td></tr></template>
 {% endblock %}
 {% block scripts %}<script src="{% static 'js/cartas.js' %}"></script>{% endblock %}

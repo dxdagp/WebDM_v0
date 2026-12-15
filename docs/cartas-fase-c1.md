@@ -21,14 +21,17 @@ Catálogos nuevos en el panel (ADMIN): **Combustibles** (ya trae 260000 GAS LP, 
 ## Cómo se lee la tabla de captura
 
 - **Celda vacía = lo que tiene la tabla de dotaciones.**
-- **Centro** vacío: se busca el económico + material; si está en un solo Centro, se toma ese.
+- **Centro**: no se captura (Dave, 15-dic-2026). Sale de la tabla por económico + material. En un
+  alta, del Centro donde ya está esa Ruta (centro de coste) o, si es nueva, del equipo al que sustituye.
 - **Material**: código (`260073`) o nombre (`MAGNA`, `GASOLINA MAGNA`).
 - **Ruta** = centro de coste.
 - **Días (L M X J V S D)**: si algún día trae X, esos son los **únicos** días permitidos.
 - **F. serv.** y **Reserva**: `X` marca, `LIBRE` quita.
-- **T/P**: vacío o `T` = temporal; `P` = permanente. Un alta y una sustitución siempre son permanentes.
+- **Perm.**: `X` = permanente; vacío = temporal. Un alta siempre es permanente.
 - **Sustituye a**: el económico que sale. Con **Bloquear sust.** = `X`, la carta lleva otra partida
-  que le pone Fuera de servicio al sustituido. El equipo que entra queda habilitado.
+  que le pone Fuera de servicio al sustituido. El equipo que entra queda habilitado. La sustitución
+  puede ser temporal (por ejemplo, el eco se queda en taller y el sustituto no se queda en esa ruta):
+  el bloqueo dura lo mismo que la sustitución.
 - **Alta**: si el económico no está en la tabla, no deja guardar. Cuando ya lo creaste en SAP,
   escribe `X` en Alta (con Centro, Ruta y Dotación): al guardar la carta también se crea en la tabla espejo.
 - Si una carta nueva pide algo para un equipo que ya tenía una partida viva (pendiente, o temporal
