@@ -123,9 +123,41 @@ def leer_imagen(request):
     if imagen.size > MAX_IMAGEN:
         return JsonResponse({"error": "La imagen pesa más de 15 MB."}, status=400)
     try:
-        return JsonResponse(ocr.leer(imagen.read()))
+        resultado = ocr.leer(imagen.read())
     except ocr.NoSePudoLeer as e:
         return JsonResponse({"error": str(e)}, status=400)
+    resultado["avisos"] += _comparar_con_dotacion(resultado["renglones"])
+    return JsonResponse(resultado)
+
+
+def _comparar_con_dotacion(renglones):
+    """Avisos cuando la Ruta o la Dotación leídas no son las de la tabla de dotaciones (espejo).
+
+    El OCR a veces lee mal un número sin darse cuenta (95 -> 955, MTER0048 -> MTER0043). Si el
+    económico ya está en la tabla, se compara: puede ser un error de lectura o un cambio que pide
+    la carta, DM decide. Solo se compara si el económico tiene una sola Ruta y Dotación en la tabla.
+    """
+    en_tabla = {}
+    for d in Dotacion.objects.filter(equipo__in=[r["equipo"] for r in renglones]):
+        en_tabla.setdefault(d.equipo, set()).add((d.centro_coste, d.carga_maxima))
+    rutas, dotaciones = [], []
+    for r in renglones:
+        valores = en_tabla.get(r["equipo"], set())
+        if len(valores) != 1:
+            continue
+        ruta, carga = next(iter(valores))
+        if r["centro_coste"] and ruta and r["centro_coste"] != ruta:
+            rutas.append(f"{r['equipo']} (leí {r['centro_coste']}, la tabla tiene {ruta})")
+        leida, _ = reglas.numero(r["carga_maxima"])
+        if leida is not None and carga is not None and leida != carga:
+            dotaciones.append(f"{r['equipo']} (leí {r['carga_maxima']}, la tabla tiene {carga.normalize():f})")
+    avisos = []
+    if rutas:
+        avisos.append("Ruta distinta a la tabla de dotaciones: " + "; ".join(rutas) + ". ¿Error de lectura o cambio?")
+    if dotaciones:
+        avisos.append("Dotación distinta a la tabla de dotaciones: " + "; ".join(dotaciones)
+                      + ". ¿Error de lectura o cambio?")
+    return avisos
 
 
 # --- Lista y detalle -------------------------------------------------------------------------------

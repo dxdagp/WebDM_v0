@@ -340,6 +340,20 @@ def _recorte_sin_encabezados():
     return salida.getvalue()
 
 
+class CompararConDotacionTests(Base):
+    def test_avisa_ruta_y_dotacion_distintas(self):
+        from cartas.views import _comparar_con_dotacion
+
+        r = {"equipo": "MCV1304", "centro_coste": self.d1304.centro_coste, "carga_maxima": "955"}
+        avisos = _comparar_con_dotacion([r, {"equipo": "NOEXISTE", "centro_coste": "X", "carga_maxima": "1"}])
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("MCV1304 (leí 955", avisos[0])
+        r = {"equipo": "MCV1304", "centro_coste": "CC999", "carga_maxima": str(self.d1304.carga_maxima)}
+        avisos = _comparar_con_dotacion([r])
+        self.assertEqual(len(avisos), 1)
+        self.assertIn("Ruta distinta", avisos[0])
+
+
 class EncabezadosTests(TestCase):
     def test_tolera_errores_del_ocr(self):
         from cartas.ocr import campo_de_encabezado

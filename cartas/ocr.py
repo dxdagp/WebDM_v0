@@ -445,9 +445,9 @@ def leer(contenido):
             leido = re.sub(r"\s*(LTS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
             numero = re.search(r"\d+(?:[.,]\d+)?", leido)
             fila["carga_maxima"] = numero.group(0) if numero else ""
-            # Dudosa: sobra algo además del número, o es un número raro para un tanque.
+            # Dudosa: un número raro para un tanque (por ejemplo una firma encima: "100475").
             valor = float(fila["carga_maxima"].replace(",", ".")) if numero else 0
-            if numero and (leido.strip() != numero.group(0) or not 0 < valor <= 999):
+            if numero and not 0 < valor <= 999:
                 dudosas.append(equipo)
         if "observacion" in columnas and not vacia("observacion"):
             fila["observacion"] = texto_sap(_celda_ocr(imagen, caja("observacion"), "--psm 6", umbral))[:200]
@@ -482,7 +482,7 @@ def leer(contenido):
     for f in renglones:
         f.pop("_caja_ruta", None)
     if dudosas:
-        avisos.append("Revisa la Dotación de: " + ", ".join(dudosas) + " (la lectura no salió limpia).")
+        avisos.append("Revisa la Dotación de: " + ", ".join(dudosas) + " (número fuera de lo normal).")
     if ilegibles:
         avisos.append(f"No pude leer el Económico de {len(ilegibles)} renglón(es) (después del renglón "
                       + ", ".join(str(n - 1) for n in ilegibles) + " de la tabla): agrégalo(s) a mano.")
