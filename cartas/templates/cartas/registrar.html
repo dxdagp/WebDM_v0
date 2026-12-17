@@ -51,7 +51,11 @@
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
     <span class="text-secondary small">Pega desde Excel (puedes empezar en cualquier columna). <strong>Celda vacía = lo que tiene la tabla de dotaciones.</strong>
       Días: las X son los <strong>únicos</strong> días permitidos. F. serv. y Reserva: X marca, LIBRE quita. Perm.: X = permanente, vacío = temporal. El Centro sale de la tabla.</span>
-    <button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar renglón</button>
+    <span class="d-flex gap-2">
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar renglón</button>
+      {# Dave, 17-dic-2026: vaciar todos los renglones de un golpe (por ejemplo tras leer una imagen). #}
+      <button type="button" class="btn btn-sm btn-outline-danger" id="limpiar-tabla">Limpiar tabla</button>
+    </span>
   </div>
   {# Leer la imagen de la carta (Dave, 14-dic-2026): con el botón o pegando la imagen con Ctrl+V. #}
   <div class="wd-acciones mb-2">

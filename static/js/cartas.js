@@ -58,6 +58,17 @@
     hayCambios = true;
   });
   document.getElementById("agregar").addEventListener("click", function () { agregarFila(); });
+  // Limpiar tabla: deja los mismos renglones, todos vacíos y sin errores (como recién abierta).
+  document.getElementById("limpiar-tabla").addEventListener("click", function () {
+    var lleno = filas().some(function (f) { return campos(f).some(function (el) { return el.value.trim(); }); });
+    if (lleno && !window.confirm("¿Vaciar todos los renglones de la tabla? La cabecera (ticket, fecha, motivo) no se toca.")) return;
+    var cuantos = filas().length;
+    cuerpo.innerHTML = "";
+    for (var i = 0; i < cuantos; i++) agregarFila();
+    var estado = document.getElementById("estado-imagen");
+    if (estado) { estado.className = "small text-secondary"; estado.textContent = "Tabla vacía. Pega otra imagen o captura los renglones."; }
+    hayCambios = false;
+  });
 })();
 
 /*
