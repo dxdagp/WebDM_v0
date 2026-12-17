@@ -294,6 +294,15 @@ def leer(contenido):
     # 4 y 5. Renglones de datos.
     renglones = []
     ilegibles = []  # renglones con algo escrito en Económico que no se pudo leer
+    # Un renglón del doble de alto casi siempre son dos renglones con la línea de en medio muy clara
+    # (Dave, 17-dic-2026: MTE3874 y MTE3873 salían encimados): se parte en partes iguales.
+    altos = sorted(b - a for a, b in zip(horizontales[primero:], horizontales[primero + 1:])) or [0]
+    normal = altos[len(altos) // 2]
+    partidas = horizontales[:primero + 1]
+    for a, b in zip(horizontales[primero:], horizontales[primero + 1:]):
+        partes = round((b - a) / normal) if normal and b - a >= 1.7 * normal else 1
+        partidas += [a + (b - a) * k // partes for k in range(1, partes)] + [b]
+    horizontales = partidas
     for r in range(primero, len(horizontales) - 1):
         y0, y1 = horizontales[r], horizontales[r + 1]
         if y1 - y0 < 8:
@@ -320,6 +329,7 @@ def leer(contenido):
         fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": "", "observacion": ""}
         if "centro_coste" in columnas and not vacia("centro_coste"):
             fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7", umbral))
+            fila["_caja_ruta"] = caja("centro_coste")
         if "carga_maxima" in columnas and not vacia("carga_maxima"):
             # "40.000", "100 LTS" o "137 lts": se toma solo el número.
             leido = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,LTSlts", umbral)
@@ -340,9 +350,25 @@ def leer(contenido):
     largos = [len(f["centro_coste"]) for f in renglones if f["centro_coste"]]
     if largos:
         comun = max(set(largos), key=largos.count)
+        # Una ruta con distinto largo que las demás se vuelve a leer con otros tonos; se queda la
+        # lectura que sí tiene el largo de siempre.
+        inicios = [f["centro_coste"][:3] for f in renglones if f["centro_coste"]]
+        letras = max(set(inicios), key=inicios.count)
+        for f in renglones:
+            if f["centro_coste"] and len(f["centro_coste"]) != comun:
+                for otro in (umbral - 40, umbral - 20, umbral + 20):
+                    prueba = [{"centro_coste": _clave(_celda_ocr(imagen, f["_caja_ruta"], "--psm 7", otro))},
+                              *({"centro_coste": g["centro_coste"]} for g in renglones if g is not f)]
+                    _corregir_digitos(prueba, "centro_coste")
+                    nuevo = prueba[0]["centro_coste"]
+                    if len(nuevo) == comun and re.fullmatch(r"[A-Z]+\d+", nuevo) and nuevo[:3] == letras:
+                        f["centro_coste"] = prueba[0]["centro_coste"]
+                        break
         raros = [f["equipo"] for f in renglones if f["centro_coste"] and len(f["centro_coste"]) != comun]
         if raros:
             avisos.append("Revisa la Ruta de: " + ", ".join(raros) + " (tiene distinto número de caracteres que las demás).")
+    for f in renglones:
+        f.pop("_caja_ruta", None)
     if ilegibles:
         avisos.append(f"No pude leer el Económico de {len(ilegibles)} renglón(es) (después del renglón "
                       + ", ".join(str(n - 1) for n in ilegibles) + " de la tabla): agrégalo(s) a mano.")
