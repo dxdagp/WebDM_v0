@@ -99,8 +99,8 @@
   }
 
   // --- Catálogo -------------------------------------------------------------------------
-  var delCatalogo = document.querySelector("[data-portapapeles]");
-  if (delCatalogo) delCatalogo.addEventListener("click", function () {
+  // Puede haber más de uno en la página (Cartas petición: aplicar y regresar a la normalidad).
+  document.querySelectorAll("[data-portapapeles]").forEach(function (delCatalogo) { delCatalogo.addEventListener("click", function () {
     var boton = delCatalogo, original = boton.textContent;
     boton.disabled = true;
     boton.textContent = "Copiando…";
@@ -114,7 +114,7 @@
         avisar(boton, original, "No se pudo copiar");
         if (!e.servidor) pedido.then(function (t) { copiaManual(t, boton.closest("details")); });
       });
-  });
+  }); });
 
   // --- Bandeja de Datos Maestros ----------------------------------------------------------
   var deBandeja = document.querySelector("[data-portapapeles-form]");

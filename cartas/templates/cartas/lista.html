@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% load static %}
+{% block titulo %}Cartas petición · WebDM{% endblock %}
+{% block contenido %}
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
+  <div>
+    <div class="text-secondary small">Cartas petición / Cartas</div>
+    <h1 class="h4 fw-bold mb-0">Cartas petición</h1>
+  </div>
+  {% if es_dm %}<a class="btn btn-primary" href="{% url 'cartas:registrar' %}">Registrar carta</a>{% endif %}
+</div>
+
+<form method="get" id="filtros" class="d-flex flex-wrap gap-2 align-items-end mb-2">
+  <div><label class="form-label small mb-0" for="desde">Registrada desde</label><input class="form-control form-control-sm" type="date" id="desde" name="desde" value="{{ valores.desde }}"></div>
+  <div><label class="form-label small mb-0" for="hasta">hasta</label><input class="form-control form-control-sm" type="date" id="hasta" name="hasta" value="{{ valores.hasta }}"></div>
+  <button class="btn btn-sm btn-primary">Buscar</button>
+  {% if filtros_url %}<a class="btn btn-sm btn-link" href="?">Quitar filtros</a>{% endif %}
+  <span class="small text-secondary">Escribe en el renglón de filtros (bajo los encabezados) y presiona Enter.</span>
+</form>
+
+<form method="post" action="{% url 'cartas:acciones' %}" id="form-cartas">
+  {% csrf_token %}
+  {% if es_dm %}
+  <div class="wd-acciones mb-2">
+    <span class="small text-secondary">Con las marcadas:</span>
+    <button class="btn btn-sm btn-outline-secondary" formaction="{% url 'cartas:exportar' %}" formmethod="get" name="exportar" value="aplicar-txt">TXT para aplicar</button>
+    <button class="btn btn-sm btn-outline-secondary" formaction="{% url 'cartas:exportar' %}" formmethod="get" name="exportar" value="aplicar-xlsx">Excel para aplicar</button>
+    <button class="btn btn-sm btn-success" name="accion" value="aplicadas" onclick="return confirm('¿Ya capturaste en SAP las partidas pendientes de las cartas marcadas?');">Marcar aplicadas en SAP</button>
+    <span class="mx-2 text-secondary">|</span>
+    <button class="btn btn-sm btn-outline-secondary" formaction="{% url 'cartas:exportar' %}" formmethod="get" name="exportar" value="regresar-txt">TXT para regresar a la normalidad</button>
+    <button class="btn btn-sm btn-outline-primary" name="accion" value="regresadas" onclick="return confirm('¿Ya regresaste en SAP los temporales de las cartas marcadas a su dotación normal?');">Marcar regresadas</button>
+  </div>
+  {% endif %}
+  {% include "catalogo_sap/_paginas.html" with pagina=pagina lugar="arriba" %}
+  <div class="wd-tabla-caja">
+    <table class="wd-tabla wd-catalogo">
+      <thead>
+        <tr>{% if es_dm %}<th><input type="checkbox" aria-label="Marcar todas" onclick="document.querySelectorAll('input[name=cartas]').forEach(c => c.checked = this.checked)"></th>{% endif %}
+          <th>Folio</th><th>Ticket</th><th>Fecha carta</th><th>Folio memo</th><th>Motivo</th><th>Partidas</th><th>Estado</th><th>Registrada</th><th>Por</th></tr>
+        <tr class="wd-filtros">{% if es_dm %}<th></th>{% endif %}
+          <th><input name="folio" placeholder=" " value="{{ valores.folio }}" form="filtros" aria-label="Filtrar Folio"></th>
+          <th><input name="ticket" placeholder=" " value="{{ valores.ticket }}" form="filtros" aria-label="Filtrar Ticket"></th>
+          <th></th>
+          <th><input name="folio_memo" placeholder=" " value="{{ valores.folio_memo }}" form="filtros" aria-label="Filtrar Folio memo"></th>
+          <th><input name="motivo" placeholder=" " value="{{ valores.motivo }}" form="filtros" aria-label="Filtrar Motivo"></th>
+          <th><input name="equipo" placeholder="Económico" value="{{ valores.equipo }}" form="filtros" aria-label="Filtrar por económico" title="Cartas que traen este económico"></th>
+          <th><input name="estado" placeholder=" " value="{{ valores.estado }}" form="filtros" aria-label="Filtrar Estado"></th>
+          <th></th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for c in pagina %}
+        <tr>
+          {% if es_dm %}<td><input type="checkbox" name="cartas" value="{{ c.pk }}" aria-label="Marcar {{ c.folio }}"></td>{% endif %}
+          <td><a href="{% url 'cartas:detalle' c.pk %}">{{ c.folio }}</a></td>
+          <td>{{ c.ticket }}</td>
+          <td>{{ c.fecha_carta|date:"d/m/Y" }}</td>
+          <td>{{ c.folio_memo|default:"—" }}</td>
+          <td>{{ c.motivo }}</td>
+          <td class="text-end">{{ c.n_partidas }}</td>
+          <td>{% include "cartas/_estado.html" with estado=c.estado texto=c.get_estado_display %}</td>
+          <td>{{ c.registrada|date:"d/m/Y H:i" }}</td>
+          <td>{{ c.registrada_por }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="10" class="vacia">No hay cartas{% if filtros_url %} con esos filtros{% endif %}.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-secondary mt-1 mb-2">{{ pagina.paginator.count }} carta(s).</p>
+  {% include "catalogo_sap/_paginas.html" with pagina=pagina %}
+</form>
+{% endblock %}

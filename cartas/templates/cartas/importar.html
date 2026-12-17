@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block titulo %}Importar ZMMR109 · WebDM{% endblock %}
+{% block contenido %}
+<div class="mb-3">
+  <div class="text-secondary small"><a href="{% url 'cartas:dotacion' %}">Dotaciones ZMMR109</a> / Importar</div>
+  <h1 class="h4 fw-bold mb-0">Importar el TXT de ZMMR109</h1>
+  <div class="text-secondary small">Crea los renglones nuevos y actualiza los que cambiaron. Cada cambio queda en el historial del económico.</div>
+</div>
+
+{% if resultado %}
+<div class="alert alert-success">
+  <strong>{{ resultado.creados }}</strong> nuevo(s) · <strong>{{ resultado.actualizados }}</strong> actualizado(s) · {{ resultado.sin_cambio }} sin cambio · {{ resultado.errores|length }} con error.
+  {% if resultado.con_temporal %}<div class="small mt-1">No se tocaron {{ resultado.con_temporal|length }} equipo(s) con un temporal aplicado sin regresar (su valor en SAP no es el normal): {{ resultado.con_temporal|join:", " }}.</div>{% endif %}
+</div>
+{% if resultado.errores %}
+<div class="wd-tabla-caja mb-4">
+  <table class="wd-tabla wd-catalogo">
+    <thead><tr><th>Línea</th><th>Económico</th><th>Error</th></tr></thead>
+    <tbody>{% for linea, equipo, mensaje in resultado.errores %}<tr><td>{{ linea }}</td><td>{{ equipo|default:"—" }}</td><td class="wd-libre">{{ mensaje }}</td></tr>{% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endif %}
+
+<section class="wd-ficha">
+  <form method="post" enctype="multipart/form-data" class="d-flex flex-wrap gap-2 align-items-center"
+        onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Importando…';">
+    {% csrf_token %}
+    <input class="form-control w-auto" type="file" name="archivo" accept=".txt,.tsv,text/plain" required>
+    <button class="btn btn-primary">Importar</button>
+  </form>
+  <div class="small text-secondary mt-3">
+    <p class="mb-1">Separado por <strong>tabuladores</strong> o por <strong>|</strong> (formato de SAP), con encabezado. Las columnas se reconocen por su nombre, en cualquier orden:</p>
+    <ul class="mb-1">{% for campo, nombres in encabezados.items %}<li><code>{{ campo }}</code>: {{ nombres|join:", " }}</li>{% endfor %}</ul>
+    <p class="mb-0">Casillas: X = marcada, vacío = sin marcar. Carga con hasta 3 decimales (40.000 = 40 litros). Material: código (260073) o nombre del combustible.</p>
+  </div>
+</section>
+{% endblock %}

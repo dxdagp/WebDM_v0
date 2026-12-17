@@ -33,6 +33,9 @@ PERMISOS_ADMIN = [
         # Entradas separadas del panel (modelos proxy): materiales y servicios no se mezclan.
         "materialcatalogo", "serviciocatalogo", "importacionmateriales", "importacionservicios",
     )],
+    # Cartas petición (Dave, 14-dic-2026): ADMIN mantiene combustibles y motivos.
+    ("cartas", "combustible", ["add", "change", "view"]),
+    ("cartas", "motivo", ["add", "change", "view"]),
     *[("solicitudes", m, ["view"]) for m in (
         "solicitud", "partida", "evento", "detallealta", "detalleampliacion", "detallemodificacion",
         "detalleservicio", "detallecambiostatus", "imagenpartida", "contadorfolio",

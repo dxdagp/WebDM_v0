@@ -128,7 +128,7 @@ class IntentoLoginAdmin(admin.ModelAdmin):
 
 # --- Grupos de consulta creados por ADMIN (Dave, 4-dic-2026) ---
 #
-# Los roles fijos (SOL_MAT, VAL_MAT, DM, ADMIN, CONSULTA) los crean las migraciones y su lógica está
+# Los roles fijos (SOL_MAT, VAL_MAT, DM, ADMIN, CONSULTA, CONSULTA_CARTAS) los crean las migraciones y su lógica está
 # programada: en el panel se ven pero no se editan. ADMIN sí puede crear grupos NUEVOS y marcarles
 # solo los permisos de pantalla de PERMISOS_PANTALLA. Ningún grupo se elimina (se le quitan las
 # casillas o se quita a sus usuarios).
@@ -137,7 +137,7 @@ from django import forms  # noqa: E402
 from django.contrib.auth.admin import GroupAdmin  # noqa: E402
 from django.contrib.auth.models import Group, Permission  # noqa: E402
 
-ROLES_FIJOS = {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}
+ROLES_FIJOS = {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA", "CONSULTA_CARTAS"}
 PERMISOS_PANTALLA = ["ver_catalogo_materiales", "ver_catalogo_servicios"]  # catalogo_sap/models.py
 
 admin.site.unregister(Group)

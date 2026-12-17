@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     "catalogos",  # Centros, almacenes, UMB, grupos… (catálogos de ADMIN)
     "catalogo_sap",  # catálogo SAP interno e importaciones
     "solicitudes",  # solicitudes, partidas, detalles por flujo y eventos
+    "cartas",  # cartas petición y tabla de dotaciones ZMMR109 (Dave, 14-dic-2026)
     "core",  # páginas generales (inicio)
 ]
 
@@ -130,6 +131,11 @@ DATABASES = {
         "CONN_MAX_AGE": 60,
     }
 }
+
+
+# Lector de imágenes de cartas petición (Tesseract). En Ubuntu queda en el PATH y no hace falta.
+# En Windows: TESSERACT_CMD=C:\Program Files\Tesseract-OCR\tesseract.exe en el .env.
+TESSERACT_CMD = env("TESSERACT_CMD", "")
 
 
 # --- Usuarios ---------------------------------------------------------------

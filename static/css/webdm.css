@@ -188,3 +188,11 @@ td.wd-error { background: #FFEBE9; }
 /* Movimiento tipo Excel (static/js/celdas.js): la celda activa sin campo lleva el borde verde de Excel. */
 .wd-contenido table td:focus { outline: 2px solid #217346; outline-offset: -2px; }
 .wd-contenido table td.wd-copiada { background-color: #E2F0D9 !important; transition: background-color .3s; }
+
+/* Cartas petición (Dave, 14-dic-2026): tabla de captura con columnas angostas para las X. */
+.wd-tabla-carta { min-width: 0; }
+.wd-tabla-carta td.corta input { min-width: 34px; width: 38px; text-align: center; padding: 0 2px; }
+.wd-tabla-carta td.ancha input { min-width: 200px; }
+.wd-tabla-carta td.auto { min-width: 120px; }
+.wd-tabla-carta td.con-error .error-celda { white-space: normal; min-width: 160px; }
+.wd-estado-gris { background: #F6F8FA; color: #8C959F; }

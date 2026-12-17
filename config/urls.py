@@ -13,6 +13,7 @@ urlpatterns = [
     path("respaldos/", respaldos, name="respaldos"),
     path("solicitudes/", include("solicitudes.urls")),
     path("catalogo-sap/", include("catalogo_sap.urls")),
+    path("cartas/", include("cartas.urls")),
     # Vistas de inicio y cierre de sesión que ya trae Django.
     # Con freno a la fuerza bruta: 5 fallos en 15 minutos bloquean (usuarios/intentos.py).
     path("login/", auth_views.LoginView.as_view(authentication_form=FormularioLogin), name="login"),

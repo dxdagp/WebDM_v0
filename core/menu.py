@@ -28,6 +28,10 @@ OPCIONES = [
     # CONSULTA (Dave, 4-dic-2026): rol que solo ve estos dos catálogos (usuarios/migrations/0007).
     ("Consulta", "Catálogo de materiales", "catalogo_sap:consulta", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}),
     ("Consulta", "Catálogo de servicios", "catalogo_sap:servicios", {"SOL_MAT", "VAL_MAT", "DM", "ADMIN", "CONSULTA"}),
+    # Cartas petición (Dave, 14-dic-2026): solo DM registra; CONSULTA_CARTAS y ADMIN consultan.
+    ("Cartas petición", "Registrar carta", "cartas:registrar", {"DM"}),
+    ("Cartas petición", "Cartas", "cartas:lista", {"DM", "ADMIN", "CONSULTA_CARTAS"}),
+    ("Cartas petición", "Dotaciones ZMMR109", "cartas:dotacion", {"DM", "ADMIN", "CONSULTA_CARTAS"}),
     ("Administración", "Usuarios, roles y catálogos", "admin:index", {"ADMIN"}),
     ("Administración", "Importar catálogo SAP", "catalogo_sap:importar", {"ADMIN", "DM"}),
     # Información general de los respaldos nocturnos (fase 5, Dave 30-nov-2026).

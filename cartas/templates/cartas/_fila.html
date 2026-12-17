@@ -1,0 +1,11 @@
+{# Un renglón de la captura de carta. Todos los campos son texto (sin listas), como en Excel. #}
+<tr class="wd-fila">
+  {% for campo, valor, error in fila.celdas %}
+  <td class="{% if campo in cortas %}corta{% elif campo == 'observacion' %}ancha{% endif %}{% if error %} con-error{% endif %}"{% if error %} title="{{ error }}"{% endif %}>
+    <input name="{{ campo }}" value="{{ valor }}" autocomplete="off" aria-label="{{ campo }}">
+    {% if error %}<span class="error-celda">{{ error }}</span>{% endif %}
+  </td>
+  {% endfor %}
+  <td class="auto{% if fila.error %} con-error{% endif %}" data-auto="cambios">{% if fila.error %}<span class="error-celda">{{ fila.error }}</span>{% else %}{{ fila.cambios|default:"—" }}{% endif %}</td>
+  <td class="auto"><button type="button" class="btn btn-link btn-sm p-0" data-quitar>Quitar</button></td>
+</tr>
