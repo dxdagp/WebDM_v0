@@ -408,6 +408,14 @@ class LeerImagenTests(Base):
         self.assertEqual(len(equipos), 15)
         self.assertIn("MTE3874", equipos)
         self.assertIn("MTE3873", equipos)
+        # Carta completa de 33 (Dave, 17-dic-2026): dotaciones "100 LTS", "90 LYTS" y una firma abajo.
+        r = self._imagen("carta_completa_con_firma.png")
+        self.assertEqual(len(r["renglones"]), 33)
+        dot = {f["equipo"]: f["carga_maxima"] for f in r["renglones"]}
+        for equipo, litros in {"MTE3898": "90", "MTE3888": "119", "MTE3891": "125", "MTE3879": "100",
+                               "MTE3878": "100", "MTE3880": "50", "MTE3630": "50"}.items():
+            self.assertEqual(dot.get(equipo), litros, equipo)
+        self.assertIn("MTE3887", dot)
         # Firma en pluma encima de la tabla: no debe crear columnas ni tapar el último renglón.
         r = self._imagen("recorte_con_firma.png")
         self.assertEqual([f["equipo"] for f in r["renglones"]], ["MTE3881", "MTE3880", "MTE3879", "MTE3878"])

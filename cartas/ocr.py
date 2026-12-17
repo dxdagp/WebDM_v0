@@ -169,7 +169,8 @@ def _dotacion(imagen, caja, umbral, texto_chico=False):
     leido = _celda_ocr(imagen, caja, "--psm 7 -c tessedit_char_whitelist=0123456789.,LTSYltsy", umbral,
                        texto_chico=texto_chico)
     # Se quita la unidad y lo que quede de letras se corrige a número ("9SLTS" -> 95).
-    leido = re.sub(r"\s*(L[YI]?TS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
+    # La unidad también sale confundida: "LTS" leído como "1TS", "LT5" o "175" ("125LTS" -> "12515").
+    leido = re.sub(r"(?<=\d)\s*(L[YI]?[T71][S5]?|[1I][YI]?[T71][S5]|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
     numero = re.search(r"\d+(?:[.,]\d+)?", leido)
     return numero.group(0) if numero else ""
 
