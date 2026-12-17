@@ -81,6 +81,33 @@ def _corrida_maxima(m):
     return resultado
 
 
+def _umbral_otsu(gris):
+    """Método de Otsu: el tono que mejor separa tinta de papel (maximiza la varianza entre los dos)."""
+    hist = np.bincount(gris.ravel(), minlength=256).astype(float)
+    total, suma = hist.sum(), (np.arange(256) * hist).sum()
+    peso_b = suma_b = 0.0
+    mejor, umbral = 0.0, 160
+    for t in range(256):
+        peso_b += hist[t]
+        if peso_b == 0 or peso_b == total:
+            continue
+        suma_b += t * hist[t]
+        m_b, m_f = suma_b / peso_b, (suma - suma_b) / (total - peso_b)
+        var = peso_b * (total - peso_b) * (m_b - m_f) ** 2
+        if var > mejor:
+            mejor, umbral = var, t
+    return umbral
+
+
+def _cerrar(m, hueco):
+    """Rellena huecos horizontales de hasta `hueco` pixeles en cada renglón (una línea cortada a pedazos)."""
+    acum = np.cumsum(np.pad(m.astype(np.int32), ((0, 0), (hueco, hueco))), axis=1)
+    medio = hueco // 2
+    dil = (acum[:, hueco + medio:-hueco + medio] - acum[:, hueco - medio - 1:-hueco - medio - 1]) > 0
+    acum = np.cumsum(np.pad((~dil).astype(np.int32), ((0, 0), (hueco, hueco))), axis=1)
+    return (acum[:, hueco + medio:-hueco + medio] - acum[:, hueco - medio - 1:-hueco - medio - 1]) == 0
+
+
 def _agrupar(indices, separacion=3):
     """Varias filas de pixeles seguidas son UNA línea gruesa: se toma su centro."""
     grupos = []
@@ -92,13 +119,13 @@ def _agrupar(indices, separacion=3):
     return [int(sum(g) / len(g)) for g in grupos]
 
 
-def _celda_ocr(gris, caja, config):
+def _celda_ocr(gris, caja, config, umbral=150):
     x0, y0, x1, y1 = caja
     margen = 3
     recorte = gris.crop((x0 + margen, y0 + margen, x1 - margen, y1 - margen))
     escala = max(1, round(80 / max(1, recorte.height)))  # que la letra mida unos 40-80 pixeles
     recorte = recorte.resize((recorte.width * escala, recorte.height * escala), Image.LANCZOS)
-    recorte = recorte.point(lambda p: 255 if p > 150 else 0)
+    recorte = recorte.point(lambda p: 255 if p > umbral else 0)
     recorte = ImageOps.expand(recorte, 20, fill=255)
     return pytesseract.image_to_string(recorte, config=config).strip()
 
@@ -131,20 +158,33 @@ def leer(contenido):
     imagen = ImageOps.exif_transpose(imagen).convert("L")
     if max(imagen.size) > MAX_LADO:
         imagen.thumbnail((MAX_LADO, MAX_LADO))
-    tinta = np.array(imagen) < 160
+    gris = np.array(imagen)
+    tinta = gris < 160
+    umbral = 150  # blanco y negro de cada celda antes de leerla
     alto, ancho = tinta.shape
 
-    # 2. Líneas de la tabla.
+    # 2. Líneas de la tabla: primero como siempre (carta escaneada o captura de pantalla).
     horizontales = _agrupar(np.where(_corrida_maxima(tinta) > 0.25 * ancho)[0])
     verticales = _agrupar(np.where(_corrida_maxima(tinta.T) > 0.20 * alto)[0])
     if len(horizontales) < 3 or len(verticales) < 4:
-        raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta y vuelve a intentar.")
+        # Segundo intento (Dave, 17-dic-2026), para fotos o escaneos con líneas claras o cortadas:
+        # umbral automático (Otsu), huecos chicos cerrados y corridas más cortas.
+        otsu = max(_umbral_otsu(gris), 100)
+        tinta, umbral = gris < otsu, otsu - 10
+        for minimo in (0.18, 0.12):
+            horizontales = _agrupar(np.where(_corrida_maxima(_cerrar(tinta, max(2, ancho // 300))) > minimo * ancho)[0])
+            verticales = _agrupar(np.where(_corrida_maxima(_cerrar(tinta.T, max(2, alto // 300))) > (minimo - 0.04) * alto)[0])
+            if len(horizontales) >= 3 and len(verticales) >= 4:
+                break
+        else:
+            raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
+                               "con todas sus líneas y bordes) y vuelve a intentar.")
     arriba = horizontales[0]
 
     # 3. Encabezados: el primer renglón de celdas.
     columnas = {}
     for i in range(len(verticales) - 1):
-        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7"))
+        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7", umbral))
         campo = campo_de_encabezado(texto)
         if campo and campo not in columnas:
             columnas[campo] = i
@@ -190,15 +230,14 @@ def leer(contenido):
 
         if vacia("equipo"):
             continue
-        equipo = _clave(_celda_ocr(imagen, caja("equipo"),
-                                   "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")).strip("-")
+        equipo = _clave(_celda_ocr(imagen, caja("equipo"), "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", umbral)).strip("-")
         if not ECONOMICO.match(equipo):
             continue
         fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": ""}
         if "centro_coste" in columnas and not vacia("centro_coste"):
-            fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7"))
+            fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7", umbral))
         if "carga_maxima" in columnas and not vacia("carga_maxima"):
-            fila["carga_maxima"] = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,")
+            fila["carga_maxima"] = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,", umbral)
         for dia in DIAS:
             fila[dia] = "X" if dia in columnas and not vacia(dia) else ""
         renglones.append(fila)
