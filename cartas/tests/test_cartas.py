@@ -394,6 +394,11 @@ class LeerImagenTests(Base):
         self.assertEqual(len(equipos), 15)
         self.assertIn("MTE3874", equipos)
         self.assertIn("MTE3873", equipos)
+        # Firma en pluma encima de la tabla: no debe crear columnas ni tapar el último renglón.
+        r = self._imagen("recorte_con_firma.png")
+        self.assertEqual([f["equipo"] for f in r["renglones"]], ["MTE3881", "MTE3880", "MTE3879", "MTE3878"])
+        self.assertEqual([f["centro_coste"] for f in r["renglones"]], ["MTER3002", "MTER3000", "MTER0072", "MTER0070"])
+        self.assertTrue(all([d for d in self.ocr.DIAS if f[d]] == ["viernes"] for f in r["renglones"]))
 
     def test_pantalla_y_errores(self):
         self.client.force_login(self.dm)

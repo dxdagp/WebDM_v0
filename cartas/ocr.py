@@ -205,7 +205,14 @@ def leer(contenido):
         imagen.load()
     except Exception:
         raise NoSePudoLeer("No es una imagen (usa PNG o JPG; un PDF se convierte a imagen primero).")
-    imagen = ImageOps.exif_transpose(imagen).convert("L")
+    imagen = ImageOps.exif_transpose(imagen).convert("RGB")
+    # La tinta de color (firma en pluma azul, sellos) no es de la tabla: se pinta de blanco. Se
+    # queda solo lo negro o gris (los tres canales parecidos). Dave, 17-dic-2026: una firma azul
+    # sobre la tabla se tomaba como columnas.
+    rgb = np.array(imagen).astype(int)
+    color = rgb.max(axis=2) - rgb.min(axis=2) > 60
+    rgb[color] = 255
+    imagen = Image.fromarray(rgb.astype(np.uint8)).convert("L")
     if max(imagen.size) > MAX_LADO:
         imagen.thumbnail((MAX_LADO, MAX_LADO))
     gris = np.array(imagen)
@@ -244,6 +251,17 @@ def leer(contenido):
             return cerrada[max(0, y - 2):y + 3, x0:x1].any(axis=0).mean()
 
         horizontales = [y for y in horizontales if cubre(y) >= 0.6]
+    # Lo mismo con las verticales de en medio: un trazo de firma o de letra no cruza todos los
+    # renglones (Dave, 17-dic-2026: una firma sobre un recorte chico movía las columnas). Las
+    # orillas se quedan siempre (en un escaneo suelen salir cortadas).
+    y0, y1 = horizontales[0], horizontales[-1]
+    if y1 - y0 > 20 and len(verticales) > 4:
+        cerrada_v = _cerrar(tinta.T, max(2, alto // 300))
+
+        def cubre_v(x):
+            return cerrada_v[max(0, x - 2):x + 3, y0:y1].any(axis=0).mean()
+
+        verticales = [verticales[0]] + [x for x in verticales[1:-1] if cubre_v(x) >= 0.8] + [verticales[-1]]
         if len(horizontales) < 2:
             raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
                                "con todas sus líneas y bordes) y vuelve a intentar.")
@@ -292,8 +310,8 @@ def leer(contenido):
     # Abajo del último económico leído puede haber renglones que el OCR de la columna no vio.
     fondo = max(lineas) if lineas else alto
     x_a, x_b = verticales[col_equipo], verticales[col_equipo + 1]
-    while fondo - completos[-1][0] >= 1.2 * paso:
-        c = completos[-1][0] + paso
+    while fondo - completos[-1][0] >= paso:
+        c = int(min(completos[-1][0] + paso, fondo - paso / 2))
         franja_y = tinta[int(c - paso / 4):int(c + paso / 4), x_a + (x_b - x_a) // 6:x_b - (x_b - x_a) // 6]
         if franja_y.size == 0 or franja_y.mean() < 0.02:
             break
@@ -392,6 +410,7 @@ def leer(contenido):
     # 5. Cada renglón, celda por celda.
     renglones = []
     ilegibles = []  # renglones con algo escrito en Económico que no se pudo leer
+    dudosas = []  # dotaciones que conviene revisar
     for y0, y1, texto_columna in filas_y:
         if y1 - y0 < 8:
             continue
@@ -426,6 +445,10 @@ def leer(contenido):
             leido = re.sub(r"\s*(LTS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
             numero = re.search(r"\d+(?:[.,]\d+)?", leido)
             fila["carga_maxima"] = numero.group(0) if numero else ""
+            # Dudosa: sobra algo además del número, o es un número raro para un tanque.
+            valor = float(fila["carga_maxima"].replace(",", ".")) if numero else 0
+            if numero and (leido.strip() != numero.group(0) or not 0 < valor <= 999):
+                dudosas.append(equipo)
         if "observacion" in columnas and not vacia("observacion"):
             fila["observacion"] = texto_sap(_celda_ocr(imagen, caja("observacion"), "--psm 6", umbral))[:200]
         for dia in DIAS:
@@ -458,6 +481,8 @@ def leer(contenido):
             avisos.append("Revisa la Ruta de: " + ", ".join(raros) + " (no se parece a las demás).")
     for f in renglones:
         f.pop("_caja_ruta", None)
+    if dudosas:
+        avisos.append("Revisa la Dotación de: " + ", ".join(dudosas) + " (la lectura no salió limpia).")
     if ilegibles:
         avisos.append(f"No pude leer el Económico de {len(ilegibles)} renglón(es) (después del renglón "
                       + ", ".join(str(n - 1) for n in ilegibles) + " de la tabla): agrégalo(s) a mano.")
