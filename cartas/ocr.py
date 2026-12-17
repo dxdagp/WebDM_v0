@@ -215,6 +215,20 @@ def leer(contenido):
         else:
             raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
                                "con todas sus líneas y bordes) y vuelve a intentar.")
+    # Una "línea" que no cruza casi toda la tabla no es línea: son letras gruesas de un renglón que,
+    # al cerrar huecos, parecen raya (Dave, 17-dic-2026: partía en dos el renglón de MTE3874).
+    x0, x1 = verticales[0], verticales[-1]
+    if x1 - x0 > 20:
+        cerrada = _cerrar(tinta, max(2, ancho // 300))
+
+        def cubre(y):
+            return cerrada[max(0, y - 2):y + 3, x0:x1].any(axis=0).mean()
+
+        horizontales = [y for y in horizontales if cubre(y) >= 0.6]
+        if len(horizontales) < 2:
+            raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
+                               "con todas sus líneas y bordes) y vuelve a intentar.")
+
     # Encabezado con fondo oscuro: la primera "línea" es en realidad una franja gruesa. Se separa en
     # su borde de arriba y de abajo, y sus letras (claras) se leen invertidas.
     altos = sorted(b - a for a, b in zip(horizontales, horizontales[1:])) or [0]
@@ -279,6 +293,7 @@ def leer(contenido):
 
     # 4 y 5. Renglones de datos.
     renglones = []
+    ilegibles = []  # renglones con algo escrito en Económico que no se pudo leer
     for r in range(primero, len(horizontales) - 1):
         y0, y1 = horizontales[r], horizontales[r + 1]
         if y1 - y0 < 8:
@@ -299,6 +314,8 @@ def leer(contenido):
             continue
         equipo = _clave(_celda_ocr(imagen, caja("equipo"), "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", umbral)).strip("-")
         if not ECONOMICO.match(equipo):
+            if len(renglones) or r > primero:
+                ilegibles.append(len(renglones) + 1)
             continue
         fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": "", "observacion": ""}
         if "centro_coste" in columnas and not vacia("centro_coste"):
@@ -319,6 +336,16 @@ def leer(contenido):
         raise NoSePudoLeer("Encontré la tabla pero ningún económico. Revisa que la imagen se vea nítida.")
     for campo in ("equipo", "centro_coste"):
         _corregir_digitos(renglones, campo)
+    ilegibles = [n for n in ilegibles if n <= len(renglones)]  # al final de la tabla no cuentan
+    largos = [len(f["centro_coste"]) for f in renglones if f["centro_coste"]]
+    if largos:
+        comun = max(set(largos), key=largos.count)
+        raros = [f["equipo"] for f in renglones if f["centro_coste"] and len(f["centro_coste"]) != comun]
+        if raros:
+            avisos.append("Revisa la Ruta de: " + ", ".join(raros) + " (tiene distinto número de caracteres que las demás).")
+    if ilegibles:
+        avisos.append(f"No pude leer el Económico de {len(ilegibles)} renglón(es) (después del renglón "
+                      + ", ".join(str(n - 1) for n in ilegibles) + " de la tabla): agrégalo(s) a mano.")
 
     # 6. Lo de arriba de la tabla: combustible y fecha.
     recorte = imagen.crop((0, 0, ancho, max(arriba, 1)))
