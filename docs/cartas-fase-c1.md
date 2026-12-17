@@ -55,6 +55,12 @@ También lee (desde el 17-dic-2026):
 - **Un recorte a media tabla sin el renglón de títulos**: supone el orden de siempre (Económico,
   Ruta, Dotación, Lunes … Domingo) y **avisa que revises en qué día quedó cada X**. Si faltan
   columnas de días o el combustible, también avisa. Lo mejor es copiar la carta completa.
+- **Escaneos con líneas horizontales muy tenues**: los renglones ya no salen de las líneas sino de
+  la columna Económico: se lee completa de un jalón y Tesseract dice a qué altura quedó cada
+  económico; las líneas solo afinan dónde empieza y termina cada renglón. Un hueco del doble de
+  alto entre dos económicos se toma como un renglón que el OCR no vio (y se lee celda por celda).
+- **Días con una sola letra** (L M M J V S): la primera M es martes y la segunda miércoles; un
+  día no reconocido se deduce por su lugar. Cartas de lunes a sábado: el domingo queda sin X.
 - **Dotación como "100 LTS" o "137 lts"**: toma solo el número.
 - **Columna ancha de motivo por renglón**: su texto pasa a *Observación* (revísalo, el OCR de letra
   chica comete errores).

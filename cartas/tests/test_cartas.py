@@ -377,6 +377,24 @@ class LeerImagenTests(Base):
         self.assertIn("HABILITAR", r["renglones"][0]["observacion"])
         self.assertTrue(any("no trae el renglón de encabezados" in a for a in r["avisos"]))
 
+    def _imagen(self, nombre):
+        import os
+
+        with open(os.path.join(os.path.dirname(__file__), "imagenes", nombre), "rb") as f:
+            return self.ocr.leer(f.read())
+
+    def test_cartas_reales_de_dave(self):
+        # Escaneos que mandó Dave el 17-dic-2026: líneas horizontales tan claras que se juntaban renglones.
+        r = self._imagen("escaneo_lineas_tenues.png")
+        self.assertEqual(len(r["renglones"]), 29)
+        self.assertTrue(all(f["viernes"] == "X" and not f["sabado"] for f in r["renglones"]))
+        self.assertIn("MTE3886", [f["equipo"] for f in r["renglones"]])
+        r = self._imagen("recorte_sin_encabezados.png")
+        equipos = [f["equipo"] for f in r["renglones"]]
+        self.assertEqual(len(equipos), 15)
+        self.assertIn("MTE3874", equipos)
+        self.assertIn("MTE3873", equipos)
+
     def test_pantalla_y_errores(self):
         self.client.force_login(self.dm)
         archivo = SimpleUploadedFile("carta.png", _carta_dibujada(), content_type="image/png")

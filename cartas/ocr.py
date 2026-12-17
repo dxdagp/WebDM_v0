@@ -39,11 +39,13 @@ COMBUSTIBLES = [("GAS LP", "GAS LP"), ("DIESEL", "DIESEL"), ("PREMIUM", "PREMIUM
 DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
 # Encabezado leído -> columna. Se compara el inicio de la palabra para tolerar errores del OCR.
 ENCABEZADOS = [("ECON", "equipo"), ("EQUI", "equipo"), ("RUTA", "centro_coste"), ("CECO", "centro_coste"),
+               ("CENT", "centro_coste"), ("OBS", "observacion"),
                ("DOTA", "carga_maxima"), ("CARG", "carga_maxima"), ("LUN", "lunes"), ("MAR", "martes"),
                ("MIE", "miercoles"), ("JUE", "jueves"), ("VIE", "viernes"), ("SAB", "sabado"), ("DOM", "domingo"), ("OBS", "observacion"), ("MOTI", "observacion")]
 NOMBRES_COMPLETOS = [("ECONOMICO", "equipo"), ("RUTA", "centro_coste"), ("DOTACION", "carga_maxima"),
                      ("LUNES", "lunes"), ("MARTES", "martes"), ("MIERCOLES", "miercoles"), ("JUEVES", "jueves"),
-                     ("VIERNES", "viernes"), ("SABADO", "sabado"), ("DOMINGO", "domingo")]
+                     ("VIERNES", "viernes"), ("SABADO", "sabado"), ("DOMINGO", "domingo"),
+                     ("OBSERVACIONES", "observacion"), ("CENTRODECOSTE", "centro_coste")]
 ORDEN_TIPICO = ["equipo", "centro_coste", "carga_maxima", *DIAS]
 ECONOMICO = re.compile(r"^[A-Z]{1,6}-?\d{2,8}[A-Z]?$")
 MAX_LADO = 3000  # una foto enorme se reduce: más pixeles no mejoran la lectura y tardan más
@@ -145,6 +147,23 @@ def _agrupar(indices, separacion=3, rangos=False):
     return [int(sum(g) / len(g)) for g in grupos]
 
 
+def _centros_economicos(imagen, x0, x1, umbral):
+    """Lee de un jalón una columna y regresa [(altura del centro, texto)] de lo que parece económico."""
+    columna = imagen.crop((x0 + 3, 0, x1 - 3, imagen.height))
+    escala = 3 if imagen.height < 1500 else 2 if imagen.height < 2500 else 1
+    columna = columna.resize((columna.width * escala, columna.height * escala), Image.LANCZOS)
+    columna = ImageOps.expand(columna.point(lambda p: 255 if p > umbral else 0), 20, fill=255)
+    datos = pytesseract.image_to_data(columna, config="--psm 6", output_type=pytesseract.Output.DICT)
+    centros = []
+    for texto, arriba, alto in zip(datos["text"], datos["top"], datos["height"]):
+        m = re.search(r"[A-Z]{1,6}-?\d{3,8}", _clave(texto))
+        if m:
+            centro = (arriba - 20 + alto // 2) // escala
+            if not centros or centro - centros[-1][0] > 5:
+                centros.append((centro, m.group(0)))
+    return centros
+
+
 def _celda_ocr(gris, caja, config, umbral=150, invertir=False):
     x0, y0, x1, y1 = caja
     margen = 3
@@ -229,82 +248,151 @@ def leer(contenido):
             raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
                                "con todas sus líneas y bordes) y vuelve a intentar.")
 
-    # Encabezado con fondo oscuro: la primera "línea" es en realidad una franja gruesa. Se separa en
-    # su borde de arriba y de abajo, y sus letras (claras) se leen invertidas.
-    altos = sorted(b - a for a, b in zip(horizontales, horizontales[1:])) or [0]
-    alto_renglon = altos[len(altos) // 2]
-    franja = None
-    primera = [(a, b) for a, b in _agrupar(np.where(_corrida_maxima(tinta) > 0.5 * ancho)[0], rangos=True)
-               if abs((a + b) // 2 - horizontales[0]) <= 3]
-    if primera and primera[0][1] - primera[0][0] >= max(8, 0.4 * alto_renglon):
-        franja = primera[0]
-        horizontales = [franja[0], franja[1]] + horizontales[1:]
-    arriba = horizontales[0]
-
-    # 3. Encabezados: el primer renglón de celdas.
-    columnas = {}
-    for i in range(len(verticales) - 1):
-        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7",
-                                  umbral, invertir=bool(franja)))
-        campo = campo_de_encabezado(texto)
-        if campo and campo not in columnas:
-            columnas[campo] = i
-    avisos = []
     total = len(verticales) - 1
+    if total < 4:
+        raise NoSePudoLeer("No encontré las columnas de la tabla. Recorta solo la carta y vuelve a intentar.")
+    grupos = _agrupar(np.where(_corrida_maxima(tinta) > 0.18 * ancho)[0], rangos=True)
+
+    # 3. Renglones (Dave, 17-dic-2026): en los escaneos las líneas horizontales salen tan claras que
+    # se pierden y se juntan renglones. Por eso los renglones se sacan de la columna Económico: se lee
+    # completa de un jalón y Tesseract dice a qué altura quedó cada económico. Las líneas solo se
+    # usan para afinar dónde empieza y termina cada renglón.
+    col_equipo, centros = 0, []
+    for i in range(min(3, total)):
+        encontrados = _centros_economicos(imagen, verticales[i], verticales[i + 1], umbral)
+        if len(encontrados) > len(centros):
+            col_equipo, centros = i, encontrados
+    if not centros:
+        raise NoSePudoLeer("Encontré la tabla pero ningún económico. Revisa que la imagen se vea nítida.")
+    ys = [c for c, _ in centros]
+    pasos = sorted(b - a for a, b in zip(ys, ys[1:])) or [max(20, alto // 20)]
+    paso = pasos[len(pasos) // 2]
+    # Un hueco del doble de alto: ahí hay un económico que el OCR de la columna no vio.
+    completos = []
+    for k, (c, texto) in enumerate(centros):
+        if completos:
+            hueco = c - completos[-1][0]
+            if hueco >= 1.6 * paso:
+                faltan = round(hueco / paso) - 1
+                completos += [(completos[-1][0] + hueco * j // (faltan + 1), "") for j in range(1, faltan + 1)]
+        completos.append((c, texto))
+    # Líneas: su centro; de una franja gruesa (encabezado oscuro) también sus orillas.
+    lineas = sorted(set(horizontales) | {y for a, b in grupos if b - a >= 6 for y in (a, b)})
+
+    def borde(c, vecino, sentido):
+        # La línea de la tabla más cercana entre este renglón y el vecino; si no hay, la mitad.
+        limite = vecino if vecino is not None else c + sentido * paso
+        cerca = [y for y in lineas if 0 < (y - c) * sentido < 0.85 * paso and (y - limite) * sentido <= 0]
+        if cerca:
+            return min(cerca, key=lambda y: abs(y - c))
+        if vecino is not None and abs(vecino - c) < 1.6 * paso:
+            return (c + vecino) // 2
+        return int(c + sentido * paso / 2)
+
+    # Abajo del último económico leído puede haber renglones que el OCR de la columna no vio.
+    fondo = max(lineas) if lineas else alto
+    x_a, x_b = verticales[col_equipo], verticales[col_equipo + 1]
+    while fondo - completos[-1][0] >= 1.2 * paso:
+        c = completos[-1][0] + paso
+        franja_y = tinta[int(c - paso / 4):int(c + paso / 4), x_a + (x_b - x_a) // 6:x_b - (x_b - x_a) // 6]
+        if franja_y.size == 0 or franja_y.mean() < 0.02:
+            break
+        completos.append((c, ""))
+    filas_y = []
+    for k, (c, texto) in enumerate(completos):
+        antes = completos[k - 1][0] if k else None
+        despues = completos[k + 1][0] if k + 1 < len(completos) else None
+        filas_y.append((max(0, borde(c, antes, -1)), min(alto, borde(c, despues, 1)), texto))
+
+    # 4. Encabezados: lo que está justo arriba del primer renglón (puede tener fondo oscuro). No se
+    # sabe bien dónde empieza, así que se prueban las líneas de arriba y gana la que reconoce más.
+    arriba = filas_y[0][0]
+    techos = [y for y in lineas if arriba - 1.8 * paso <= y <= arriba - 0.4 * paso] + [max(0, int(arriba - 1.2 * paso))]
+    techos = sorted(set(techos), key=lambda y: abs(arriba - y - paso))[:4]
+    columnas, letras = {}, []
+    for techo in techos:
+        if arriba - techo < 8:
+            continue
+        prueba, prueba_letras = {}, []
+        for i in range(total):
+            caja_t = (verticales[i], techo, verticales[i + 1], arriba)
+            for invertir in (False, True):
+                texto = _clave(_celda_ocr(imagen, caja_t, "--psm 7", umbral, invertir=invertir))
+                campo = campo_de_encabezado(texto)
+                if campo:
+                    prueba.setdefault(campo, i)
+                    break
+                if len(texto) == 1 and texto in "LMXJVSD":
+                    prueba_letras.append((i, texto))
+                    break
+        if len(prueba) + len(prueba_letras) > len(columnas) + len(letras):
+            columnas, letras = prueba, prueba_letras
+        if "equipo" in columnas and len(columnas) + len(letras) >= 6:
+            break
+    # Días con una sola letra (L M M J V S D): la primera M es martes y la segunda miércoles.
+    if letras and not any(d in columnas for d in DIAS):
+        por_letra = {"L": ["lunes"], "M": ["martes", "miercoles"], "X": ["miercoles"], "J": ["jueves"],
+                     "V": ["viernes"], "S": ["sabado"], "D": ["domingo"]}
+        for i, letra in letras:
+            libres = [d for d in por_letra[letra] if d not in columnas]
+            if libres:
+                columnas[libres[0]] = i
+    avisos = []
     anchos = [verticales[i + 1] - verticales[i] for i in range(total)]
-    primero = 1  # el primer renglón es el encabezado
     if "equipo" not in columnas:
         # Sin encabezado reconocible (por ejemplo un recorte a media tabla, Dave 17-dic-2026): se
         # supone el orden de siempre. Una columna mucho más ancha que las de los días es la de
         # observaciones (motivo por renglón), no un día.
-        dias_ancho = sorted(anchos[3:]) or [0]
+        c0 = col_equipo
+        dias_ancho = sorted(anchos[c0 + 3:]) or [0]
         normal = dias_ancho[len(dias_ancho) // 2]
-        posiciones = [i for i in range(3, total) if anchos[i] <= 1.6 * normal]
-        anchas = [i for i in range(3, total) if anchos[i] > 1.6 * normal]
-        if total < 4:
-            raise NoSePudoLeer("No encontré la columna Económico en la tabla.")
-        columnas = {"equipo": 0, "centro_coste": 1, "carga_maxima": 2}
+        posiciones = [i for i in range(c0 + 3, total) if anchos[i] <= 1.6 * normal]
+        anchas = [i for i in range(c0 + 3, total) if anchos[i] > 1.6 * normal]
+        columnas = {"equipo": c0, "centro_coste": c0 + 1, "carga_maxima": c0 + 2}
         for dia, i in zip(DIAS, posiciones):
             columnas[dia] = i
         if anchas:
             columnas["observacion"] = anchas[0]
-        primero = 0  # el primer renglón también es de datos
-        if arriba >= 0.6 * alto_renglon:
-            # Arriba de la primera línea hay un renglón recortado: también se intenta leer.
-            horizontales = [max(0, arriba - alto_renglon)] + horizontales
         avisos.append("La imagen no trae el renglón de encabezados (Económico, Ruta, Dotación, Lunes … Domingo): "
                       "supuse ese orden. REVISA EN QUÉ DÍA QUEDÓ CADA X.")
         if len(posiciones) != 7:
             avisos.append(f"Encontré {len(posiciones)} columnas de días en lugar de 7: las X pueden quedar en otro día.")
+        sin_encabezado = True
+    else:
+        sin_encabezado = False
+        # Ruta y Dotación que no se reconocieron: van justo después de Económico, si ese lugar está libre.
+        for k, campo in enumerate(("centro_coste", "carga_maxima"), start=1):
+            lugar = columnas["equipo"] + k
+            if campo not in columnas and lugar < total and lugar not in columnas.values():
+                columnas[campo] = lugar
+        if "observacion" not in columnas:
+            ultimas = [i for i in range(total) if i not in columnas.values() and anchos[i] > 2 * min(anchos)]
+            if ultimas and ultimas[-1] > max(columnas.values()):
+                columnas["observacion"] = ultimas[-1]
     # Un día que no se reconoció (por ejemplo "Jueves" leído como "tueves"): si los días que sí se
     # reconocieron están seguidos, el que falta se deduce por su lugar (Lunes, Martes, … en orden).
     encontrados = [(DIAS.index(d), columnas[d]) for d in DIAS if d in columnas]
-    if primero and encontrados and len(encontrados) < len(DIAS):
+    if not sin_encabezado and encontrados and len(encontrados) < len(DIAS):
         n, i = encontrados[0]
         inicio = i - n  # columna donde estaría el Lunes
-        if all(col == inicio + k for k, col in encontrados) and inicio + 6 < total:
-            deducidos = [d for d in DIAS if d not in columnas]
+        ocupadas = {v for k, v in columnas.items() if k not in DIAS}
+        if all(col == inicio + k for k, col in encontrados):
+            deducidos = [d for d in DIAS if d not in columnas and inicio + DIAS.index(d) < total
+                         and inicio + DIAS.index(d) not in ocupadas]
             for d in deducidos:
                 columnas[d] = inicio + DIAS.index(d)
-            avisos.append("Deduje por su lugar la columna de: " + ", ".join(deducidos) + ". Revisa las X.")
+            if deducidos:
+                avisos.append("Deduje por su lugar la columna de: " + ", ".join(deducidos) + ". Revisa las X.")
     faltan = [d for d in DIAS if d not in columnas]
-    if faltan:
+    if faltan and not sin_encabezado and len(faltan) == 1 and faltan[0] == "domingo":
+        pass  # cartas de lunes a sábado: el domingo queda sin X
+    elif faltan:
         avisos.append("No encontré la columna de: " + ", ".join(faltan) + ". Marca esas X a mano.")
 
-    # 4 y 5. Renglones de datos.
+    # 5. Cada renglón, celda por celda.
     renglones = []
     ilegibles = []  # renglones con algo escrito en Económico que no se pudo leer
-    # Un renglón del doble de alto casi siempre son dos renglones con la línea de en medio muy clara
-    # (Dave, 17-dic-2026: MTE3874 y MTE3873 salían encimados): se parte en partes iguales.
-    altos = sorted(b - a for a, b in zip(horizontales[primero:], horizontales[primero + 1:])) or [0]
-    normal = altos[len(altos) // 2]
-    partidas = horizontales[:primero + 1]
-    for a, b in zip(horizontales[primero:], horizontales[primero + 1:]):
-        partes = round((b - a) / normal) if normal and b - a >= 1.7 * normal else 1
-        partidas += [a + (b - a) * k // partes for k in range(1, partes)] + [b]
-    horizontales = partidas
-    for r in range(primero, len(horizontales) - 1):
-        y0, y1 = horizontales[r], horizontales[r + 1]
+    for y0, y1, texto_columna in filas_y:
         if y1 - y0 < 8:
             continue
 
@@ -322,9 +410,10 @@ def leer(contenido):
         if vacia("equipo"):
             continue
         equipo = _clave(_celda_ocr(imagen, caja("equipo"), "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", umbral)).strip("-")
+        if not ECONOMICO.match(equipo) and ECONOMICO.match(texto_columna):
+            equipo = texto_columna
         if not ECONOMICO.match(equipo):
-            if len(renglones) or r > primero:
-                ilegibles.append(len(renglones) + 1)
+            ilegibles.append(len(renglones) + 1)
             continue
         fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": "", "observacion": ""}
         if "centro_coste" in columnas and not vacia("centro_coste"):
@@ -346,7 +435,6 @@ def leer(contenido):
         raise NoSePudoLeer("Encontré la tabla pero ningún económico. Revisa que la imagen se vea nítida.")
     for campo in ("equipo", "centro_coste"):
         _corregir_digitos(renglones, campo)
-    ilegibles = [n for n in ilegibles if n <= len(renglones)]  # al final de la tabla no cuentan
     largos = [len(f["centro_coste"]) for f in renglones if f["centro_coste"]]
     if largos:
         comun = max(set(largos), key=largos.count)
@@ -364,9 +452,10 @@ def leer(contenido):
                     if len(nuevo) == comun and re.fullmatch(r"[A-Z]+\d+", nuevo) and nuevo[:3] == letras:
                         f["centro_coste"] = prueba[0]["centro_coste"]
                         break
-        raros = [f["equipo"] for f in renglones if f["centro_coste"] and len(f["centro_coste"]) != comun]
+        raros = [f["equipo"] for f in renglones if f["centro_coste"]
+                 and (len(f["centro_coste"]) != comun or f["centro_coste"][:3] != letras)]
         if raros:
-            avisos.append("Revisa la Ruta de: " + ", ".join(raros) + " (tiene distinto número de caracteres que las demás).")
+            avisos.append("Revisa la Ruta de: " + ", ".join(raros) + " (no se parece a las demás).")
     for f in renglones:
         f.pop("_caja_ruta", None)
     if ilegibles:
