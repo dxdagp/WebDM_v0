@@ -164,15 +164,39 @@ def _centros_economicos(imagen, x0, x1, umbral):
     return centros
 
 
-def _celda_ocr(gris, caja, config, umbral=150, invertir=False):
+def _dotacion(imagen, caja, umbral, texto_chico=False):
+    """Lee la dotación de una celda: "40.000", "100 LTS", "90 LYTS" -> solo el número."""
+    leido = _celda_ocr(imagen, caja, "--psm 7 -c tessedit_char_whitelist=0123456789.,LTSYltsy", umbral,
+                       texto_chico=texto_chico)
+    # Se quita la unidad y lo que quede de letras se corrige a número ("9SLTS" -> 95).
+    leido = re.sub(r"\s*(L[YI]?TS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
+    numero = re.search(r"\d+(?:[.,]\d+)?", leido)
+    return numero.group(0) if numero else ""
+
+
+def _celda_ocr(gris, caja, config, umbral=150, invertir=False, texto_chico=False):
     x0, y0, x1, y1 = caja
     margen = 3
     recorte = gris.crop((x0 + margen, y0 + margen, x1 - margen, y1 - margen))
+    if texto_chico and "psm 6" in config:
+        # Se recorta a lo que tiene tinta: así no entran pedazos de las líneas de la celda, que
+        # Tesseract lee como letras ("4ABILITAR", "(ABILITAR").
+        tinta_c = np.array(recorte) < umbral
+        cols = np.where(tinta_c.mean(axis=0) < 0.6)[0]
+        filas_c = np.where(tinta_c.mean(axis=1) < 0.6)[0]
+        if len(cols) and len(filas_c):
+            recorte = recorte.crop((cols[0], filas_c[0], cols[-1] + 1, filas_c[-1] + 1))
     if invertir:
         # Letra clara sobre fondo oscuro (encabezado sombreado): se invierte y el umbral se calcula
         # solo con esa celda.
         recorte = ImageOps.invert(recorte)
         umbral = _umbral_otsu(np.array(recorte))
+    if texto_chico:
+        # Texto de varias líneas y letra chica (observaciones): más aumento y en gris con contraste,
+        # sin pasarlo a blanco y negro, que borra la letra delgada (Dave, 17-dic-2026).
+        recorte = recorte.resize((recorte.width * 5, recorte.height * 5), Image.LANCZOS)
+        recorte = ImageOps.autocontrast(recorte)
+        return pytesseract.image_to_string(ImageOps.expand(recorte, 20, fill=255), config=config).strip()
     escala = max(1, round(80 / max(1, recorte.height)))  # que la letra mida unos 40-80 pixeles
     recorte = recorte.resize((recorte.width * escala, recorte.height * escala), Image.LANCZOS)
     recorte = recorte.point(lambda p: 255 if p > umbral else 0)
@@ -439,18 +463,19 @@ def leer(contenido):
             fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7", umbral))
             fila["_caja_ruta"] = caja("centro_coste")
         if "carga_maxima" in columnas and not vacia("carga_maxima"):
-            # "40.000", "100 LTS" o "137 lts": se toma solo el número.
-            leido = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,LTSlts", umbral)
-            # Se quita la unidad y lo que quede de letras se corrige a número ("9SLTS" -> 95).
-            leido = re.sub(r"\s*(LTS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
-            numero = re.search(r"\d+(?:[.,]\d+)?", leido)
-            fila["carga_maxima"] = numero.group(0) if numero else ""
-            # Dudosa: un número raro para un tanque (por ejemplo una firma encima: "100475").
-            valor = float(fila["carga_maxima"].replace(",", ".")) if numero else 0
-            if numero and not 0 < valor <= 999:
+            # "40.000", "100 LTS" o "137 lts": se toma solo el número. Se lee tres veces con distinto
+            # tratamiento; si no coinciden al menos dos, la lectura es dudosa (Dave, 17-dic-2026: una
+            # firma encima convertía 100 en 180 o 1002).
+            lecturas = [_dotacion(imagen, caja("carga_maxima"), u) for u in (umbral, umbral - 35)]
+            lecturas.append(_dotacion(imagen, caja("carga_maxima"), umbral, texto_chico=True))
+            votos = [v for v in lecturas if v]
+            ganador = max(set(votos), key=votos.count) if votos else ""
+            fila["carga_maxima"] = ganador
+            valor = float(ganador.replace(",", ".")) if ganador else 0
+            if ganador and (votos.count(ganador) < 2 or not 0 < valor <= 999):
                 dudosas.append(equipo)
         if "observacion" in columnas and not vacia("observacion"):
-            fila["observacion"] = texto_sap(_celda_ocr(imagen, caja("observacion"), "--psm 6", umbral))[:200]
+            fila["observacion"] = texto_sap(_celda_ocr(imagen, caja("observacion"), "--psm 6", umbral, texto_chico=True))[:200]
         for dia in DIAS:
             fila[dia] = "X" if dia in columnas and not vacia(dia) else ""
         renglones.append(fila)
@@ -482,7 +507,7 @@ def leer(contenido):
     for f in renglones:
         f.pop("_caja_ruta", None)
     if dudosas:
-        avisos.append("Revisa la Dotación de: " + ", ".join(dudosas) + " (número fuera de lo normal).")
+        avisos.append("Revisa la Dotación de: " + ", ".join(dudosas) + " (la lectura no es segura).")
     if ilegibles:
         avisos.append(f"No pude leer el Económico de {len(ilegibles)} renglón(es) (después del renglón "
                       + ", ".join(str(n - 1) for n in ilegibles) + " de la tabla): agrégalo(s) a mano.")
@@ -521,6 +546,9 @@ def campo_de_encabezado(texto):
 CONFUSIONES = str.maketrans({"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2", "G": "6"})
 
 
+LETRAS_PARECIDAS = {frozenset(p) for p in ("CE", "EF", "CG", "OD", "OQ", "IL", "UV", "PR", "EB")}
+
+
 def _corregir_digitos(renglones, campo):
     """'MTEROO4S' -> 'MTER0045'. En una columna los códigos comparten letras al inicio (MTER) y
     luego números; el OCR a veces confunde 0 con O o 5 con S. Se toma el prefijo de letras más común
@@ -533,6 +561,12 @@ def _corregir_digitos(renglones, campo):
     prefijo = max(set(prefijos), key=prefijos.count)
     for r in renglones:
         v = r[campo]
+        inicio = v[:len(prefijo)]
+        # Una letra del prefijo confundida por otra parecida (MTC3887 -> MTE3887, MTCR0020 -> MTER0020).
+        # Solo letras que el OCR confunde: MTEV0001 NO se vuelve MTER0001.
+        distintas = [(a, b) for a, b in zip(inicio, prefijo) if a != b]
+        if (len(v) > len(prefijo) and len(distintas) == 1 and frozenset(distintas[0]) in LETRAS_PARECIDAS):
+            v = prefijo + v[len(prefijo):]
         if v.startswith(prefijo) and len(v) > len(prefijo):
             r[campo] = prefijo + v[len(prefijo):].translate(CONFUSIONES)
 
