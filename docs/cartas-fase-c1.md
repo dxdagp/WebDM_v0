@@ -47,6 +47,20 @@ del primer renglón vacío. **No guarda nada**: revisas contra la carta, eliges 
 Funciona con cartas que traen una tabla **con líneas** (como el formato "CARTA PETICION"), derecha y
 nítida. Una foto chueca o borrosa puede leerse mal o no leerse: el portal avisa.
 
+También lee (desde el 17-dic-2026):
+
+- **Fotos o escaneos con líneas claras o un poco chuecos**: si no encuentra la tabla a la primera,
+  calcula solo el tono de la tinta (Otsu), endereza la imagen y vuelve a buscar las líneas.
+- **Encabezado con fondo oscuro** (letras blancas): lo lee invertido.
+- **Un recorte a media tabla sin el renglón de títulos**: supone el orden de siempre (Económico,
+  Ruta, Dotación, Lunes … Domingo) y **avisa que revises en qué día quedó cada X**. Si faltan
+  columnas de días o el combustible, también avisa. Lo mejor es copiar la carta completa.
+- **Dotación como "100 LTS" o "137 lts"**: toma solo el número.
+- **Columna ancha de motivo por renglón**: su texto pasa a *Observación* (revísalo, el OCR de letra
+  chica comete errores).
+- **0 leído como O** en Económico y Ruta (MTEROO45 → MTER0045): se corrige con las letras que
+  comparten todos los renglones de la columna.
+
 Cómo lo hace (`cartas/ocr.py`): encuentra las líneas de la tabla midiendo la tinta de cada renglón y
 columna de pixeles (numpy), lee los encabezados para saber qué columna es cuál, lee cada celda por
 separado con **Tesseract** (OCR libre que corre en el propio servidor: la imagen no sale de la

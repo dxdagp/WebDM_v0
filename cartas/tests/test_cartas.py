@@ -313,6 +313,33 @@ def _carta_dibujada():
     return salida.getvalue()
 
 
+def _recorte_sin_encabezados():
+    """Un recorte a media carta (como el que pegó Dave el 17-dic-2026): sin títulos, con "100 LTS"
+    y una columna ancha de motivo por renglón."""
+    import io as _io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    fuente = ImageFont.load_default(size=22)
+    img = Image.new("L", (1700, 260), 255)
+    dib = ImageDraw.Draw(img)
+    xs = [20, 170, 340, 490] + [490 + 90 * i for i in range(1, 8)] + [1650]
+    datos = [["MTE3875", "MTER1175", "100 LTS", "", "", "", "", "X", "", "", "HABILITAR CARGA"],
+             ["MTE3868", "MTER1328", "95 LTS", "", "", "", "", "X", "", "", "APOYA A LA RUTA"]]
+    ys = [40 + 70 * i for i in range(len(datos) + 1)]
+    for x in xs:
+        dib.line((x, ys[0], x, ys[-1]), fill=0, width=2)
+    for y in ys:
+        dib.line((xs[0], y, xs[-1], y), fill=0, width=2)
+    for fila, textos in enumerate(datos):
+        for col, t in enumerate(textos):
+            x = xs[col] + (35 if t == "X" else 12)
+            dib.text((x, ys[fila] + 22), t, fill=0, font=fuente)
+    salida = _io.BytesIO()
+    img.save(salida, format="PNG")
+    return salida.getvalue()
+
+
 class EncabezadosTests(TestCase):
     def test_tolera_errores_del_ocr(self):
         from cartas.ocr import campo_de_encabezado
@@ -340,6 +367,15 @@ class LeerImagenTests(Base):
         self.assertEqual([f["carga_maxima"] for f in r["renglones"]], ["40.000", "8.500"])
         self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][1][d]], ["lunes", "domingo"])
         self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][0][d]], ["jueves"])  # "tueves" = Jueves
+
+    def test_recorte_sin_encabezados(self):
+        r = self.ocr.leer(_recorte_sin_encabezados())
+        self.assertEqual([f["equipo"] for f in r["renglones"]], ["MTE3875", "MTE3868"])
+        self.assertEqual([f["centro_coste"] for f in r["renglones"]], ["MTER1175", "MTER1328"])
+        self.assertEqual([f["carga_maxima"] for f in r["renglones"]], ["100", "95"])
+        self.assertEqual([d for d in self.ocr.DIAS if r["renglones"][0][d]], ["viernes"])
+        self.assertIn("HABILITAR", r["renglones"][0]["observacion"])
+        self.assertTrue(any("no trae el renglón de encabezados" in a for a in r["avisos"]))
 
     def test_pantalla_y_errores(self):
         self.client.force_login(self.dm)

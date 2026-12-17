@@ -114,6 +114,7 @@
           poner(fila, "centro_coste", r.centro_coste);
           poner(fila, "carga_maxima", r.carga_maxima);
           DIAS.forEach(function (d) { poner(fila, d, r[d]); });
+          poner(fila, "observacion", r.observacion);
         });
         var fecha = document.getElementById("fecha_carta");
         if (res.fecha && !fecha.value) fecha.value = res.fecha;

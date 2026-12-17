@@ -40,7 +40,7 @@ DIAS = ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"
 # Encabezado leído -> columna. Se compara el inicio de la palabra para tolerar errores del OCR.
 ENCABEZADOS = [("ECON", "equipo"), ("EQUI", "equipo"), ("RUTA", "centro_coste"), ("CECO", "centro_coste"),
                ("DOTA", "carga_maxima"), ("CARG", "carga_maxima"), ("LUN", "lunes"), ("MAR", "martes"),
-               ("MIE", "miercoles"), ("JUE", "jueves"), ("VIE", "viernes"), ("SAB", "sabado"), ("DOM", "domingo")]
+               ("MIE", "miercoles"), ("JUE", "jueves"), ("VIE", "viernes"), ("SAB", "sabado"), ("DOM", "domingo"), ("OBS", "observacion"), ("MOTI", "observacion")]
 NOMBRES_COMPLETOS = [("ECONOMICO", "equipo"), ("RUTA", "centro_coste"), ("DOTACION", "carga_maxima"),
                      ("LUNES", "lunes"), ("MARTES", "martes"), ("MIERCOLES", "miercoles"), ("JUEVES", "jueves"),
                      ("VIERNES", "viernes"), ("SABADO", "sabado"), ("DOMINGO", "domingo")]
@@ -99,6 +99,26 @@ def _umbral_otsu(gris):
     return umbral
 
 
+def _inclinacion(imagen, umbral):
+    """Ángulo (grados, de -4 a 4) que endereza la tabla.
+
+    Idea: con la tabla derecha, cada línea horizontal cae en UN renglón de pixeles, así que la suma
+    de tinta por renglón tiene picos muy altos. Se prueba cada ángulo y gana el de picos más altos
+    (suma de cuadrados). Se hace en una copia chica para que sea rápido.
+    """
+    chica = imagen.copy()
+    chica.thumbnail((900, 900))
+    bn = chica.point(lambda p: 255 if p < umbral else 0)
+
+    def picos(a):
+        perfil = np.array(bn.rotate(a, resample=Image.BILINEAR)).sum(axis=1).astype(float)
+        return (perfil ** 2).sum()
+
+    gruesa = max((a / 2 for a in range(-8, 9)), key=picos)
+    fina = max((gruesa + a / 10 for a in range(-5, 6)), key=picos)
+    return round(fina, 2)
+
+
 def _cerrar(m, hueco):
     """Rellena huecos horizontales de hasta `hueco` pixeles en cada renglón (una línea cortada a pedazos)."""
     acum = np.cumsum(np.pad(m.astype(np.int32), ((0, 0), (hueco, hueco))), axis=1)
@@ -108,21 +128,32 @@ def _cerrar(m, hueco):
     return (acum[:, hueco + medio:-hueco + medio] - acum[:, hueco - medio - 1:-hueco - medio - 1]) == 0
 
 
-def _agrupar(indices, separacion=3):
-    """Varias filas de pixeles seguidas son UNA línea gruesa: se toma su centro."""
+def _agrupar(indices, separacion=3, rangos=False):
+    """Varias filas de pixeles seguidas son UNA línea gruesa: se toma su centro.
+
+    Con rangos=True regresa (inicio, fin) de cada línea: sirve para reconocer un encabezado con
+    fondo oscuro, que se ve como una "línea" muy gruesa.
+    """
     grupos = []
     for i in indices:
         if grupos and i - grupos[-1][-1] <= separacion:
             grupos[-1].append(i)
         else:
             grupos.append([i])
+    if rangos:
+        return [(int(g[0]), int(g[-1])) for g in grupos]
     return [int(sum(g) / len(g)) for g in grupos]
 
 
-def _celda_ocr(gris, caja, config, umbral=150):
+def _celda_ocr(gris, caja, config, umbral=150, invertir=False):
     x0, y0, x1, y1 = caja
     margen = 3
     recorte = gris.crop((x0 + margen, y0 + margen, x1 - margen, y1 - margen))
+    if invertir:
+        # Letra clara sobre fondo oscuro (encabezado sombreado): se invierte y el umbral se calcula
+        # solo con esa celda.
+        recorte = ImageOps.invert(recorte)
+        umbral = _umbral_otsu(np.array(recorte))
     escala = max(1, round(80 / max(1, recorte.height)))  # que la letra mida unos 40-80 pixeles
     recorte = recorte.resize((recorte.width * escala, recorte.height * escala), Image.LANCZOS)
     recorte = recorte.point(lambda p: 255 if p > umbral else 0)
@@ -170,6 +201,11 @@ def leer(contenido):
         # Segundo intento (Dave, 17-dic-2026), para fotos o escaneos con líneas claras o cortadas:
         # umbral automático (Otsu), huecos chicos cerrados y corridas más cortas.
         otsu = max(_umbral_otsu(gris), 100)
+        # Una foto o escaneo un poco chueco rompe las líneas largas: primero se endereza.
+        angulo = _inclinacion(imagen, otsu)
+        if angulo:
+            imagen = imagen.rotate(angulo, resample=Image.BICUBIC, fillcolor=255)
+            gris = np.array(imagen)
         tinta, umbral = gris < otsu, otsu - 10
         for minimo in (0.18, 0.12):
             horizontales = _agrupar(np.where(_corrida_maxima(_cerrar(tinta, max(2, ancho // 300))) > minimo * ancho)[0])
@@ -179,26 +215,57 @@ def leer(contenido):
         else:
             raise NoSePudoLeer("No encontré una tabla con líneas en la imagen. Recorta solo la carta (derecha, "
                                "con todas sus líneas y bordes) y vuelve a intentar.")
+    # Encabezado con fondo oscuro: la primera "línea" es en realidad una franja gruesa. Se separa en
+    # su borde de arriba y de abajo, y sus letras (claras) se leen invertidas.
+    altos = sorted(b - a for a, b in zip(horizontales, horizontales[1:])) or [0]
+    alto_renglon = altos[len(altos) // 2]
+    franja = None
+    primera = [(a, b) for a, b in _agrupar(np.where(_corrida_maxima(tinta) > 0.5 * ancho)[0], rangos=True)
+               if abs((a + b) // 2 - horizontales[0]) <= 3]
+    if primera and primera[0][1] - primera[0][0] >= max(8, 0.4 * alto_renglon):
+        franja = primera[0]
+        horizontales = [franja[0], franja[1]] + horizontales[1:]
     arriba = horizontales[0]
 
     # 3. Encabezados: el primer renglón de celdas.
     columnas = {}
     for i in range(len(verticales) - 1):
-        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7", umbral))
+        texto = _clave(_celda_ocr(imagen, (verticales[i], arriba, verticales[i + 1], horizontales[1]), "--psm 7",
+                                  umbral, invertir=bool(franja)))
         campo = campo_de_encabezado(texto)
         if campo and campo not in columnas:
             columnas[campo] = i
     avisos = []
     total = len(verticales) - 1
+    anchos = [verticales[i + 1] - verticales[i] for i in range(total)]
+    primero = 1  # el primer renglón es el encabezado
     if "equipo" not in columnas:
-        if total < len(ORDEN_TIPICO):
+        # Sin encabezado reconocible (por ejemplo un recorte a media tabla, Dave 17-dic-2026): se
+        # supone el orden de siempre. Una columna mucho más ancha que las de los días es la de
+        # observaciones (motivo por renglón), no un día.
+        dias_ancho = sorted(anchos[3:]) or [0]
+        normal = dias_ancho[len(dias_ancho) // 2]
+        posiciones = [i for i in range(3, total) if anchos[i] <= 1.6 * normal]
+        anchas = [i for i in range(3, total) if anchos[i] > 1.6 * normal]
+        if total < 4:
             raise NoSePudoLeer("No encontré la columna Económico en la tabla.")
-        columnas = {campo: i for i, campo in enumerate(ORDEN_TIPICO)}
-        avisos.append("No leí bien los encabezados: supuse el orden Económico, Ruta, Dotación, Lunes … Domingo.")
+        columnas = {"equipo": 0, "centro_coste": 1, "carga_maxima": 2}
+        for dia, i in zip(DIAS, posiciones):
+            columnas[dia] = i
+        if anchas:
+            columnas["observacion"] = anchas[0]
+        primero = 0  # el primer renglón también es de datos
+        if arriba >= 0.6 * alto_renglon:
+            # Arriba de la primera línea hay un renglón recortado: también se intenta leer.
+            horizontales = [max(0, arriba - alto_renglon)] + horizontales
+        avisos.append("La imagen no trae el renglón de encabezados (Económico, Ruta, Dotación, Lunes … Domingo): "
+                      "supuse ese orden. REVISA EN QUÉ DÍA QUEDÓ CADA X.")
+        if len(posiciones) != 7:
+            avisos.append(f"Encontré {len(posiciones)} columnas de días en lugar de 7: las X pueden quedar en otro día.")
     # Un día que no se reconoció (por ejemplo "Jueves" leído como "tueves"): si los días que sí se
     # reconocieron están seguidos, el que falta se deduce por su lugar (Lunes, Martes, … en orden).
     encontrados = [(DIAS.index(d), columnas[d]) for d in DIAS if d in columnas]
-    if encontrados and len(encontrados) < len(DIAS):
+    if primero and encontrados and len(encontrados) < len(DIAS):
         n, i = encontrados[0]
         inicio = i - n  # columna donde estaría el Lunes
         if all(col == inicio + k for k, col in encontrados) and inicio + 6 < total:
@@ -212,7 +279,7 @@ def leer(contenido):
 
     # 4 y 5. Renglones de datos.
     renglones = []
-    for r in range(1, len(horizontales) - 1):
+    for r in range(primero, len(horizontales) - 1):
         y0, y1 = horizontales[r], horizontales[r + 1]
         if y1 - y0 < 8:
             continue
@@ -233,20 +300,35 @@ def leer(contenido):
         equipo = _clave(_celda_ocr(imagen, caja("equipo"), "--psm 7 -c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-", umbral)).strip("-")
         if not ECONOMICO.match(equipo):
             continue
-        fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": ""}
+        fila = {"equipo": equipo, "centro_coste": "", "carga_maxima": "", "observacion": ""}
         if "centro_coste" in columnas and not vacia("centro_coste"):
             fila["centro_coste"] = _clave(_celda_ocr(imagen, caja("centro_coste"), "--psm 7", umbral))
         if "carga_maxima" in columnas and not vacia("carga_maxima"):
-            fila["carga_maxima"] = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,", umbral)
+            # "40.000", "100 LTS" o "137 lts": se toma solo el número.
+            leido = _celda_ocr(imagen, caja("carga_maxima"), "--psm 7 -c tessedit_char_whitelist=0123456789.,LTSlts", umbral)
+            # Se quita la unidad y lo que quede de letras se corrige a número ("9SLTS" -> 95).
+            leido = re.sub(r"\s*(LTS?|LITROS?)\s*$", "", leido.upper()).translate(CONFUSIONES)
+            numero = re.search(r"\d+(?:[.,]\d+)?", leido)
+            fila["carga_maxima"] = numero.group(0) if numero else ""
+        if "observacion" in columnas and not vacia("observacion"):
+            fila["observacion"] = texto_sap(_celda_ocr(imagen, caja("observacion"), "--psm 6", umbral))[:200]
         for dia in DIAS:
             fila[dia] = "X" if dia in columnas and not vacia(dia) else ""
         renglones.append(fila)
     if not renglones:
         raise NoSePudoLeer("Encontré la tabla pero ningún económico. Revisa que la imagen se vea nítida.")
+    for campo in ("equipo", "centro_coste"):
+        _corregir_digitos(renglones, campo)
 
     # 6. Lo de arriba de la tabla: combustible y fecha.
-    encabezado = texto_sap(pytesseract.image_to_string(imagen.crop((0, 0, ancho, max(arriba, 1))), lang=_idioma()))
+    recorte = imagen.crop((0, 0, ancho, max(arriba, 1)))
+    encabezado = texto_sap(pytesseract.image_to_string(recorte, lang=_idioma()))
     material = next((nombre for clave, nombre in COMBUSTIBLES if clave in encabezado), "")
+    if not material and arriba > 10:
+        # Foto con fondo gris: se intenta otra vez en blanco y negro.
+        bn = recorte.point(lambda p: 255 if p > umbral else 0)
+        encabezado += " " + texto_sap(pytesseract.image_to_string(bn, lang=_idioma()))
+        material = next((nombre for clave, nombre in COMBUSTIBLES if clave in encabezado), "")
     if not material:
         avisos.append("No encontré el combustible arriba de la tabla: escríbelo en la columna Material.")
     fecha = _fecha(encabezado)
@@ -267,6 +349,25 @@ def campo_de_encabezado(texto):
         if r > parecido:
             mejor, parecido = campo, r
     return mejor if parecido >= 0.7 else None
+
+
+CONFUSIONES = str.maketrans({"O": "0", "Q": "0", "D": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2", "G": "6"})
+
+
+def _corregir_digitos(renglones, campo):
+    """'MTEROO4S' -> 'MTER0045'. En una columna los códigos comparten letras al inicio (MTER) y
+    luego números; el OCR a veces confunde 0 con O o 5 con S. Se toma el prefijo de letras más común
+    de la columna y lo que sigue se pasa a números."""
+    valores = [r[campo] for r in renglones if r[campo]]
+    # Una "O" pegada a los números casi siempre es un cero: MTEROO75 -> prefijo MTER.
+    prefijos = [re.match(r"[A-Z]*?(?=[OQ]*\d)", v).group(0) for v in valores if re.fullmatch(r"[A-Z]+\d+", v)]
+    if not prefijos:
+        return
+    prefijo = max(set(prefijos), key=prefijos.count)
+    for r in renglones:
+        v = r[campo]
+        if v.startswith(prefijo) and len(v) > len(prefijo):
+            r[campo] = prefijo + v[len(prefijo):].translate(CONFUSIONES)
 
 
 def _clave(texto):
