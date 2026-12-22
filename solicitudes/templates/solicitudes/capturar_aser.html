@@ -32,11 +32,12 @@
     </div>
   </div>
 
-  {% if sin_umb %}<div class="alert alert-warning">Ningún tipo de servicio tiene UMB predeterminada: elige la UMB en cada renglón, o pide a ADMIN que la defina en Tipos de servicio.</div>{% endif %}
+  {% if sin_umb and umb_fija %}<div class="alert alert-warning">La UMB {{ umb_fija }} no existe o está inactiva en el catálogo: pide a ADMIN que la dé de alta. Mientras tanto no se puede enviar.</div>
+  {% elif sin_umb %}<div class="alert alert-warning">Ningún tipo de servicio tiene UMB predeterminada: elige la UMB en cada renglón, o pide a ADMIN que la defina en Tipos de servicio.</div>{% endif %}
   {% for e in formset.non_form_errors %}<div class="alert alert-danger">{{ e }}</div>{% endfor %}
 
   <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-    <span class="text-secondary">Un renglón por servicio. Al elegir el Tipo de servicio se propone su UMB. Puedes pegar desde Excel: Tipo, Descripción, UMB, Grupo de artículos.</span>
+    <span class="text-secondary">Un renglón por servicio. {% if umb_fija %}La UMB siempre es {{ umb_fija }}.{% else %}Al elegir el Tipo de servicio se propone su UMB.{% endif %} Puedes pegar desde Excel: Tipo, Descripción, UMB, Grupo de artículos.</span>
     {% if not correccion %}<button type="button" class="btn btn-sm btn-outline-secondary" id="agregar">+ Agregar partida</button>{% endif %}
   </div>
 
@@ -44,7 +45,7 @@
     <table class="wd-tabla wd-tabla-aser">
       <thead>
         <tr>
-          <th class="auto">Partida</th><th>Tipo de servicio</th><th>Descripción</th><th>UMB</th><th>Grupo de artículos</th>
+          <th class="auto">Partida</th><th>Tipo de servicio</th><th>Descripción</th><th{% if umb_fija %} class="auto"{% endif %}>UMB</th><th>Grupo de artículos</th>
           <th class="auto">Estado</th>{% if not correccion %}<th class="auto">Acción</th>{% endif %}
         </tr>
       </thead>

@@ -1042,8 +1042,10 @@ def capturar_aser(request, pk=None):
 
 def _contexto_aser(solicitud, formset, **extra):
     tipo = alta_servicio.tipo_propuesto()
-    umbs = alta_servicio.umbs_por_tipo()
-    return {"solicitud": solicitud, "formset": formset, "sin_umb": not umbs, **extra,
+    fija = settings.UMB_FIJA_SERVICIOS  # "" = la UMB se propone según el tipo y se puede elegir
+    umbs = {} if fija else alta_servicio.umbs_por_tipo()
+    sin_umb = alta_servicio.umb_fija() is None if fija else not umbs
+    return {"solicitud": solicitud, "formset": formset, "umb_fija": fija, "sin_umb": sin_umb, **extra,
             "datos_automaticos": {"umbPorTipo": umbs, "tipo": str(tipo.pk) if tipo else ""}}
 
 

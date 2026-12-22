@@ -5,6 +5,7 @@
  *      se propone la UMB predeterminada del tipo nuevo (si la UMB estaba vacía o era la del tipo anterior).
  *   2. Pegado de bloques desde Excel, empezando en la columna donde se pega. En las listas
  *      (UMB, Grupo de artículos) se acepta el código ("SER") o el texto completo de la opción.
+ *      Con la UMB fija (settings.UMB_FIJA_SERVICIOS) su celda no tiene campo: lo pegado en esa columna se ignora.
  *   3. Aviso de cambios sin guardar.
  * Es solo ayuda visual: el servidor vuelve a validar todo.
  */
@@ -40,6 +41,7 @@
   // UMB según el tipo: se cambia solo si estaba vacía o era la propuesta del tipo anterior (no pisa lo que eligió el usuario).
   function proponerUmb(fila, tipoAnterior) {
     var umb = campo(fila, "umb");
+    if (!umb) return; // UMB fija
     var nueva = datos.umbPorTipo[campo(fila, "tipo_servicio").value];
     if (nueva && (!umb.value || umb.value === datos.umbPorTipo[tipoAnterior])) umb.value = nueva;
   }
@@ -77,6 +79,7 @@
         var nombre = COLUMNAS[inicial + j];
         if (!nombre) return;
         var el = campo(destino, nombre);
+        if (!el) return; // UMB fija: esa columna del pegado se ignora
         if (el.tagName === "SELECT") elegirOpcion(el, valor);
         else el.value = valor.trim();
       });

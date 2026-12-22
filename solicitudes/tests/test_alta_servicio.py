@@ -2,7 +2,7 @@
 
 import io
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from openpyxl import load_workbook
 
@@ -45,7 +45,61 @@ class Base(TestCase):
                 "grupo_articulos": (grupo or self.c["grupo_art"]).pk}
 
 
+class UmbFijaTests(Base):
+    """22-dic-2026: ASER_ZSA solo con UMB SER (settings.UMB_FIJA_SERVICIOS), sin poder elegir otra."""
+
+    def test_se_muestra_bloqueada(self):
+        self.client.force_login(self.sol)
+        r = self.client.get(reverse("solicitudes:nueva_aser"))
+        self.assertContains(r, '<td class="auto">SER</td>')
+        self.assertNotContains(r, '-umb"')  # no hay campo que editar, tampoco en los renglones nuevos
+        self.assertContains(r, "La UMB siempre es SER")
+
+    def test_ignora_otra_umb_y_la_del_tipo(self):
+        # Aunque el navegador mande PZA y el tipo SE tenga PZA de predeterminada, se guarda SER.
+        r = self.post(self.sol, "enviar", self.renglon(umb=self.c["umb"].pk, tipo=self.se), self.renglon(20, descripcion="Lavado", tipo=self.se))
+        self.assertContains(r, "ASER_ZSA-")
+        self.assertEqual({p.servicio.umb for p in Partida.objects.all()}, {self.ser})
+
+    def test_borrador_anterior_con_otra_umb_cambia_al_guardar(self):
+        with override_settings(UMB_FIJA_SERVICIOS=""):
+            self.post(self.sol, "guardar", self.renglon(umb=self.c["umb"].pk))
+        s = Solicitud.objects.get()
+        self.assertEqual(s.partidas.get().servicio.umb, self.c["umb"])
+        self.post(self.sol, "guardar", self.renglon(), url=reverse("solicitudes:editar_aser", args=[s.pk]))
+        self.assertEqual(s.partidas.get().servicio.umb, self.ser)
+
+    def test_correccion_cambia_a_la_fija_y_queda_en_historia(self):
+        with override_settings(UMB_FIJA_SERVICIOS=""):
+            self.post(self.sol, "enviar", self.renglon(umb=self.c["umb"].pk))
+        p = Partida.objects.get()
+        flujo.aplicar(self.val, "devolver", [p.pk], {str(p.pk): "UMB"})
+        self.client.force_login(self.sol)
+        datos = {"form-TOTAL_FORMS": "1", "form-INITIAL_FORMS": "1", "accion": "reenviar", "form-0-pid": p.pk,
+                 **{f"form-0-{k}": v for k, v in self.renglon().items()}}
+        r = self.client.post(reverse("solicitudes:corregir", args=[p.solicitud_id]), datos, follow=True)
+        self.assertContains(r, "Partidas reenviadas (1 campo(s) corregido(s))")
+        p.refresh_from_db()
+        self.assertEqual(p.servicio.umb, self.ser)
+        self.assertEqual(Evento.objects.get(partida=p, tipo=Evento.Tipo.CAMBIO_CAMPO).detalle["campo"], "UMB")
+
+    def test_si_falta_en_el_catalogo_no_se_envia(self):
+        self.ser.activo = False
+        self.ser.save()
+        self.client.force_login(self.sol)
+        self.assertContains(self.client.get(reverse("solicitudes:nueva_aser")), "La UMB SER no existe o está inactiva")
+        r = self.post(self.sol, "enviar", self.renglon())
+        self.assertContains(r, "No existe en el catálogo.")
+        self.assertFalse(Solicitud.objects.filter(folio__isnull=False).exists())
+
+    @override_settings(UMB_FIJA_SERVICIOS="PZA")
+    def test_se_puede_cambiar_por_otra(self):
+        self.post(self.sol, "guardar", self.renglon())
+        self.assertEqual(Partida.objects.get().servicio.umb, self.c["umb"])
+
+
 class CapturaTests(Base):
+    @override_settings(UMB_FIJA_SERVICIOS="")  # UMB libre
     def test_pantalla_propone_umb_y_menu(self):
         self.client.force_login(self.sol)
         r = self.client.get(reverse("solicitudes:nueva_aser"))
@@ -54,6 +108,7 @@ class CapturaTests(Base):
         self.assertContains(r, 'href="/solicitudes/aser/nueva/" class="activa"')
         self.assertEqual(r.content.decode().count('value="validar"'), 1)
 
+    @override_settings(UMB_FIJA_SERVICIOS="")  # UMB libre
     def test_un_solo_tipo_ya_viene_propuesto(self):
         self.se.activo = False
         self.se.save()
@@ -68,6 +123,7 @@ class CapturaTests(Base):
         d = Partida.objects.get().servicio
         self.assertEqual((d.descripcion, d.umb, d.partida.centro), ("ALINEACION Y BALANCEO", self.ser, None))
 
+    @override_settings(UMB_FIJA_SERVICIOS="")  # UMB libre
     def test_umb_depende_del_tipo(self):
         self.post(self.sol, "guardar", self.renglon(tipo=self.se), self.renglon(20, descripcion="Lavado", umb=self.ser.pk, tipo=self.se))
         d10, d20 = (p.servicio for p in Partida.objects.order_by("numero"))
@@ -88,6 +144,7 @@ class CapturaTests(Base):
         self.assertContains(r, "se parece al servicio 900001")
         self.assertContains(r, "ASER_ZSA-")  # un parecido solo avisa
 
+    @override_settings(UMB_FIJA_SERVICIOS="")  # UMB libre
     def test_sin_umb_predeterminada_avisa(self):
         TipoServicio.objects.update(umb_predeterminada=None)
         self.client.force_login(self.sol)
