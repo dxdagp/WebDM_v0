@@ -6,6 +6,8 @@ Lo que definió Dave (28-nov-2026):
               Sin Centro (los servicios no tienen) y sin imágenes.
               El tipo de servicio viene de su propio catálogo (Tipos de servicio, en ADMIN), y de él depende
               la UMB que se propone: la predeterminada de ese tipo. En SAP el tipo de material es siempre ZSA.
+              Desde el 22-dic-2026 la UMB es fija (settings.UMB_FIJA_SERVICIOS, hoy SER) y no se captura.
+              Si ese ajuste se deja vacío, vuelve a proponerse según el tipo y a poder elegirse.
 
     Reglas, iguales que las del alta de materiales: descripción en MAYÚSCULAS y sin acentos (la Ñ se
     queda), máximo 40; UMB y grupo de artículos contra sus catálogos; duplicados contra el catálogo
@@ -17,6 +19,7 @@ Lo que definió Dave (28-nov-2026):
 """
 
 from django import forms
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -37,8 +40,16 @@ CAMPOS = ["tipo_servicio", "descripcion", "umb", "grupo_articulos"]
 NOMBRES = {"tipo_servicio": "Tipo de servicio", "descripcion": "Descripción", "umb": "UMB", "grupo_articulos": "Grupo de artículos"}
 
 
+def umb_fija():
+    """La UMB obligatoria de todo servicio, o None si no existe en el catálogo (o está inactiva)."""
+    return UMB.objects.filter(codigo=settings.UMB_FIJA_SERVICIOS, activo=True).first()
+
+
 def umb_de(tipo):
-    """La UMB predeterminada de un tipo de servicio, o None si ADMIN no la definió (o está inactiva)."""
+    """La UMB que le toca a un servicio: la fija si está configurada; si no, la predeterminada de su tipo.
+    None si falta en el catálogo, si ADMIN no la definió o si está inactiva."""
+    if settings.UMB_FIJA_SERVICIOS:
+        return umb_fija()
     umb = getattr(tipo, "umb_predeterminada", None)
     return umb if umb is not None and umb.activo else None
 
@@ -64,8 +75,19 @@ class ServicioForm(forms.Form):
     def __init__(self, *args, compartido=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.compartido = compartido
+        if settings.UMB_FIJA_SERVICIOS:
+            # No se captura: el campo queda solo para mostrar errores y clean() pone la UMB fija,
+            # sin importar lo que mande el navegador.
+            self.fields["umb"] = forms.CharField(label="UMB", required=False, disabled=True)
         if compartido is not None:
             compartir_catalogos(self, compartido)
+
+    def _umb_fija(self):
+        """La UMB fija se consulta una sola vez por tabla, no una vez por renglón."""
+        cache = self.compartido if self.compartido is not None else {}
+        if "umb_fija" not in cache:
+            cache["umb_fija"] = umb_fija()
+        return cache["umb_fija"]
 
     @property
     def vacio(self):
@@ -75,6 +97,8 @@ class ServicioForm(forms.Form):
 
     def clean(self):
         datos = super().clean()
+        if settings.UMB_FIJA_SERVICIOS:
+            self.cleaned_data["umb"] = self._umb_fija()
         if not self.vacio and not datos.get("numero"):
             self.add_error("numero", "Falta el número de partida.")
         return datos
@@ -82,7 +106,7 @@ class ServicioForm(forms.Form):
     def faltantes(self):
         """Obligatorios vacíos. La UMB vacía no falta si su tipo tiene predeterminada: se guarda esa."""
         vacios = [c for c in CAMPOS if self.cleaned_data.get(c) in (None, "")]
-        if "umb" in vacios and umb_de(self.cleaned_data.get("tipo_servicio")) is not None:
+        if "umb" in vacios and not settings.UMB_FIJA_SERVICIOS and umb_de(self.cleaned_data.get("tipo_servicio")) is not None:
             vacios.remove("umb")
         return vacios
 
@@ -124,7 +148,8 @@ class BaseServicioFormSet(FormsetCompartido, forms.BaseFormSet):
         listo, avisos = True, []
         for form in self.renglones:
             for campo in form.faltantes():
-                form.add_error(campo, "Obligatorio para enviar.")
+                falta_fija = campo == "umb" and settings.UMB_FIJA_SERVICIOS
+                form.add_error(campo, "No existe en el catálogo." if falta_fija else "Obligatorio para enviar.")
                 listo = False
             descripcion = form.cleaned_data.get("descripcion")
             for c in duplicados.buscar(descripcion, servicio=True) if descripcion else []:

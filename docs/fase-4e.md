@@ -6,7 +6,7 @@ Lo que definió Dave el 28-nov-2026:
 | --- | --- |
 | Captura | Partida, **Tipo de servicio**, Descripción, UMB, Grupo de artículos y Estado. En SAP el tipo de material de todo servicio es **ZSA**. Sin Centro y **sin imágenes**. |
 | Tipo de servicio | Es **su propio catálogo**, distinto de los Tipos de material (Dave lo decidió el 28-nov-2026). ADMIN lo administra en **Administración → Tipos de servicio**, y cada tipo tiene su **UMB predeterminada**. Es obligatorio para enviar. Si solo hay un tipo activo, los renglones nuevos ya lo traen. |
-| UMB | **Depende del tipo**: se propone la UMB predeterminada del tipo elegido. ADMIN la define en **Administración → Tipos de servicio**. Al cambiar el tipo, la UMB cambia a la del tipo nuevo, salvo que el usuario ya haya elegido otra a mano. Si la UMB se deja vacía, se guarda la del tipo. |
+| UMB | **Desde el 22-dic-2026 es fija: SER** (ver [umb-fija-servicios.md](umb-fija-servicios.md)); lo que sigue aplica solo si se desbloquea. **Depende del tipo**: se propone la UMB predeterminada del tipo elegido. ADMIN la define en **Administración → Tipos de servicio**. Al cambiar el tipo, la UMB cambia a la del tipo nuevo, salvo que el usuario ya haya elegido otra a mano. Si la UMB se deja vacía, se guarda la del tipo. |
 | Reglas | Las mismas del alta de materiales: descripción en mayúsculas y sin acentos (la Ñ se queda), máximo 40, y catálogos activos. |
 | Duplicados | Contra el **catálogo de servicios**. La misma descripción **bloquea**; una parecida solo **avisa**. |
 | Quién la atiende | Cualquier VAL_MAT o DM, porque los servicios no tienen Centro. |

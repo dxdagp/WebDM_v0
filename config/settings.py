@@ -212,6 +212,14 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024  # 20 MB de texto en el formulari
 MOSTRAR_NO_PARTE = False
 
 
+# --- UMB fija de los servicios (pedido de Dave, 22-dic-2026) -------------------
+# Las solicitudes ASER_ZSA solo se hacen con esta unidad: la celda UMB se ve pero no se edita.
+# Para cambiarla no se toca el código: en el archivo .env se escribe otra (UMB_FIJA_SERVICIOS=H) o
+# se deja vacía (UMB_FIJA_SERVICIOS=) para que cada quien vuelva a elegirla, y se reinicia WebDM.
+# El código debe existir y estar activo en el catálogo de UMB.
+UMB_FIJA_SERVICIOS = env("UMB_FIJA_SERVICIOS", "SER").strip().upper()
+
+
 # --- Bitácora de errores: logs/webdm.log (fase 5) ----------------------------
 # Con DEBUG=False el navegador solo muestra "Error del servidor (500)". El detalle
 # (qué pasó, en qué archivo y línea) queda aquí para que lo revise el administrador.
